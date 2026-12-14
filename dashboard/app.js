@@ -173,7 +173,7 @@ function needsReview(info) {
   return ['hit', 'review'].includes(info.state?.status) && Boolean(info.state.current);
 }
 
-const runModeNames={off:'关闭','browse-post':'浏览＋发帖','browse-news':'浏览＋转发','browse-only':'仅浏览'};
+const runModeNames={off:'关闭','browse-post':'浏览＋发帖','browse-news':'浏览＋转发','browse-only':'仅浏览','search-news':'搜索＋转发'};
 function hasTasks(info) { if(info.timer||info.news?.enabled||(info.mode&&info.mode!=='off')) return true;
   const searchStatus = info.state?.status;
   const searchActive = Boolean(info.pending) || Boolean(searchStatus && !['idle', 'done'].includes(searchStatus));
@@ -360,7 +360,7 @@ function isRelevant(info, type) {
   if (!info.online) return false;
   const status = info.state?.status;
   switch (type) {
-    case 'retry': return status==='error' && info.state.canRetry && !info.browseOnly && info.clientVersion==='1.6.5';
+    case 'retry': return status==='error' && info.state.canRetry && !info.browseOnly && info.clientVersion==='1.6.6';
     case 'start': return ['idle', 'done', 'error'].includes(status);
     case 'pause': return ['running', 'cooldown'].includes(status);
     case 'resume': return status === 'paused';
@@ -507,7 +507,7 @@ function updateCard({ info, nodes }, [activity, activityLabel]) {
     ? `地区排除 ${count(state.regionSkipped)} · 历史重复 ${count(state.duplicates)} · 无更新时间 ${count(state.missingUpdate)} · 日期读取失败 ${count(state.readFailed)}` : '';
   const reviewAge = review && state.attentionAt
     ? '待审核 ' + Math.max(0, Math.floor((Date.now() - state.attentionAt) / 60000)) + ' 分钟' : '';
-  const version = online ? (info.clientVersion ? '扩展 ' + info.clientVersion + (info.clientVersion==='1.6.5'?'':' · 请更新至 1.6.5') : '扩展版本未知，请重新加载连接器') : '';
+  const version = online ? (info.clientVersion ? '扩展 ' + info.clientVersion + (info.clientVersion==='1.6.6'?'':' · 请更新至 1.6.6') : '扩展版本未知，请重新加载连接器') : '';
   nodes.message.textContent = [info.news?.enabled&&newsText(info.news),version, info.browseOnly && online && !info.capabilities?.includes('browseOnly') ? '当前扩展未支持仅浏览，请更新并重新加载' : message, scanStats, reviewAge].filter(Boolean).join(' · ');
   const log = nodes.element.querySelector('.region-log');
   const entries = state?.regionLog || [];
@@ -1160,7 +1160,7 @@ for (const button of document.querySelectorAll('[data-batch]')) {
   });
 }
 
-const modeNames={search:'搜索','browse-post':'浏览＋发帖','browse-news':'浏览＋转发','browse-only':'仅浏览'};
+const modeNames={search:'搜索','browse-post':'浏览＋发帖','browse-news':'浏览＋转发','browse-only':'仅浏览','search-news':'搜索＋转发'};
 for(let c=1;c<=4;c++)for(let h=1;h<=4;h++) $('#grid').add(new Option(c+'列 × '+h+'行',c+'x'+h));
 $('#grid').value=localStorage.grid||'3x3';
 $('#grid').onchange=()=>localStorage.grid=$('#grid').value;
@@ -1355,7 +1355,7 @@ $('.workspace-heading').append($('#open-shared-history'));
 
 
 function newsText(c){
- return '新闻 · '+(c.message||'未启动')+(c.enabled&&!c.job?' · 下次 '+new Date(c.nextAt).toLocaleString():'')
+ return '新闻 · '+(c.message||'未启动')+(c.enabled&&!c.job&&!c.deferred?' · 下次 '+new Date(c.nextAt).toLocaleString():'')
 }
 function newsMode(){
  const daily=$('#news-mode').value==='daily'
@@ -1387,10 +1387,11 @@ for(const b of postDialog.querySelectorAll('[data-mode]'))b.onclick=async()=>{
    if(!info?.posting?.config?.folder){postFeedback('请先选择图片文件夹并保存计划，再切换到浏览＋发帖。',true);return}
    await runPostControl(slot, info.posting.status==='paused'?'resume':'start');
   }else{
-   if(mode==='browse-news'&&info?.news?.automatic&&
-      !await askConfirmation(numberLabel(slot)+' 号窗口 · 浏览＋转发',
-        '将切换为「浏览＋转发」，定时自动分享新闻到个人动态。','确认切换'))return;
+   if((mode==='browse-news'||mode==='search-news')&&info?.news?.automatic&&
+      !await askConfirmation(numberLabel(slot)+' 号窗口 · '+runModeNames[mode],
+        '将切换为「'+runModeNames[mode]+'」，定时自动分享新闻到个人动态。','确认切换'))return;
    const r=await api('/api/mode',{slot,mode});
+   if(r.searchError)toast(numberLabel(slot)+' 号窗口 · 搜索未能启动：'+r.searchError,true);
    if(info){info.mode=r.mode;info.news=r.news;info.posting=r.posting}
   }
  }catch(e){$('#mode-error').textContent='模式切换失败：'+e.message;toast(numberLabel(slot)+' 号窗口 · 模式切换失败：'+e.message,true)}
@@ -1399,8 +1400,9 @@ for(const b of postDialog.querySelectorAll('[data-mode]'))b.onclick=async()=>{
 $('#news-mode').onchange=newsMode
 for(const b of document.querySelectorAll('[data-news]'))b.onclick=async()=>{
  const action=b.dataset.news,slot=postSlot,automatic=$('#news-auto').checked
- if(action==='start'&&!await askConfirmation(numberLabel(slot)+' 号窗口 · 浏览＋转发',
-   '将切换为「浏览＋转发」'+(automatic?'，定时自动分享新闻到个人动态，沿用 Facebook 默认受众':'，到点需手动确认分享')+'。','确认启动'))return
+ const startMode=slots.get(slot)?.info?.mode==='search-news'?'搜索＋转发':'浏览＋转发';
+ if(action==='start'&&!await askConfirmation(numberLabel(slot)+' 号窗口 · '+startMode,
+   '将切换为「'+startMode+'」'+(automatic?'，定时自动分享新闻到个人动态，沿用 Facebook 默认受众':'，到点需手动确认分享')+'。','确认启动'))return
  $('#news-error').textContent=''
  b.disabled=true
  try{

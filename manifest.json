@@ -1,22 +1,30 @@
 {
-  "version": "1.6.10",
-  "notes": "修复小窗口浏览加载不出：分步渐进滚动+wheel事件、骨架停滞自动上下抖动、底部哨兵入视口；扩展升1.6.5需手动重载每个窗口",
+  "version": "1.6.11",
+  "notes": "新增搜索＋转发模式：搜索筛选与新闻转发同窗运行，停在符合条件用户页面时转发延迟、点添加或跳过后执行，转完回原搜索页继续；扩展升1.6.6需手动重载每个窗口",
   "files": [
     {
+      "path": "modes.js",
+      "sha256": "3557a43a06e94fd05aa3ec913971cec9debeb693dbf5c6797eaac114ae96ee0d"
+    },
+    {
+      "path": "news.js",
+      "sha256": "03989a23d85f5ad4ce8c4998e5fa203bc585cde9d2599553306195f6b38608f7"
+    },
+    {
       "path": "server.js",
-      "sha256": "eec80523c11e78774cabfc1e3b39ac76db33674f4fa21cf2cdc699a44c95b10e"
+      "sha256": "dd6522f34450e88642227cfe98ba396ebcad48b14a146456ac390bb20e8851f8"
     },
     {
       "path": "updater.js",
-      "sha256": "79d4aeef812e2f38e2964c2061f12f30af1f4c5f0e0852c57d94ce5e216aa63f"
+      "sha256": "c18fef832b982e03ab73509bb59f0a5887741a440ec0f760a22f9efba7bf9ed8"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "dee1892f5aadce29112681dd50d5245697086fcecaef528c5df5b2189d783bae"
+      "sha256": "373d479122a9f514420ff584b2b0d35458444cbfb162e0ccd2227b196dd8ba5e"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "a0b1dfca2cb2ed82b3ceb2ab5f87988f74130bccf4628bb6a715a0732bfa872e"
+      "sha256": "48a8072cd85df6b9982401efc9a6214b216aea9341897ccea44e18d9b6cd0119"
     }
   ]
 }

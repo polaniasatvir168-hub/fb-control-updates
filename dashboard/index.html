@@ -11,7 +11,7 @@
   <header class="app-header">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      <h1>FB 窗口中控 1.6.10</h1>
+      <h1>FB 窗口中控 1.6.11</h1>
     </div>
     <div class="header-tools"><a href="/license" target="_blank" rel="noopener" id="license-clock">正在检查授权</a><button class="button compact" id="dress">皮肤中心</button><select id="palette" aria-label="界面配色"><option value="iris">紫罗兰</option><option value="mint">薄荷海岸</option><option value="rose">落日珊瑚</option><option value="ocean">深海蓝</option><option value="amber">黑金琥珀</option><option value="forest">松林绿</option><option value="sakura">樱花粉</option><option value="slate">月光银灰</option></select><button class="button compact" id="theme">浅色模式</button><button class="button compact" id="health">一键体检</button><button class="button compact" id="check-update">检查更新</button><button class="button compact" id="plans">定时任务</button>
       <div class="connection" id="connection" role="status"><span class="dot"></span>连接中控服务…</div>
@@ -174,17 +174,18 @@
   <dialog id="post-dialog" class="configuration post-dialog" aria-labelledby="post-title" aria-describedby="post-description">
     <h2 id="post-title"></h2>
     <div id="mode-picker">
-      <p>运行模式（三选一，切换自动停掉上一种）</p>
+      <p>运行模式（四选一，切换自动停掉上一种）</p>
       <div class="post-resolve">
         <button type="button" class="button compact" data-mode="browse-post">浏览＋发帖</button>
         <button type="button" class="button compact" data-mode="browse-news">浏览＋转发</button>
         <button type="button" class="button compact" data-mode="browse-only">仅浏览</button>
+        <button type="button" class="button compact" data-mode="search-news">搜索＋转发</button>
         <button type="button" class="button compact" data-mode="off">关闭</button>
       </div>
       <p id="mode-state"></p><strong id="mode-error"></strong>
     </div>
-    <details id="news-panel"><summary>浏览＋转发</summary>
-<p>平时浏览首页；到间隔打断浏览，随机选一个主页转发今天能识别时间的最新原帖，转完继续浏览。时间按本机计算。与发帖模式互斥。</p>
+    <details id="news-panel"><summary>转发新闻</summary>
+<p>浏览＋转发时平时浏览首页，搜索＋转发时平时搜索筛选；到间隔打断当前任务，随机选一个主页转发今天能识别时间的最新原帖，转完回到原来的页面继续。搜索＋转发时若停在符合条件的用户页面等待添加/跳过，转发会延迟，处理完该用户才执行。时间按本机计算。与发帖模式互斥。</p>
 <label>Facebook 主页 · 每行一个<textarea id="news-pages" rows="5"></textarea></label>
 <label>运行方式<select id="news-mode"><option value="interval">按间隔</option><option value="daily">每天固定时间</option></select></label>
 <label id="news-int">间隔（分钟）<input type="number" id="news-min" min="1" max="43200"></label>
@@ -287,16 +288,16 @@
       <form method="dialog"><button class="button">关闭</button></form>
     </div>
   </dialog>
-<dialog id="diagnosis" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>窗口体检 · 中控 1.6.10 / 扩展 1.6.5</h2><p>版本不一致时，请在相应浏览器的扩展管理页重新加载新版连接器。</p><table><thead><tr><th>窗口</th><th>扩展</th><th>检查结果</th><th>图片目录</th></tr></thead><tbody></tbody></table></dialog>
+<dialog id="diagnosis" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>窗口体检 · 中控 1.6.11 / 扩展 1.6.6</h2><p>版本不一致时，请在相应浏览器的扩展管理页重新加载新版连接器。</p><table><thead><tr><th>窗口</th><th>扩展</th><th>检查结果</th><th>图片目录</th></tr></thead><tbody></tbody></table></dialog>
 <dialog id="update-dialog" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>中控更新</h2>
-<p>当前版本：<strong id="update-current">1.6.10</strong>。更新文件放在公开 GitHub 仓库，点「检查更新」后如有新版，再点「立即更新」，中控会自动下载、校验、备份旧文件并重启。扩展不在自动更新范围内。</p>
+<p>当前版本：<strong id="update-current">1.6.11</strong>。更新文件放在公开 GitHub 仓库，点「检查更新」后如有新版，再点「立即更新」，中控会自动下载、校验、备份旧文件并重启。扩展不在自动更新范围内。</p>
 <label>更新源地址（manifest.json 的 raw 链接）<input id="update-source" type="url" spellcheck="false" placeholder="https://raw.githubusercontent.com/用户名/仓库/main/manifest.json"></label>
 <div class="post-resolve"><button type="button" class="button compact" id="update-save-source">保存地址</button><button type="button" class="button compact" id="update-check">检查更新</button><button type="button" class="button compact" id="update-apply" hidden>立即更新</button></div>
 <p id="update-status" role="status"></p></dialog>
 <dialog id="schedule" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>每日定时任务</h2>
 <p>按中控电脑时间执行，可跨午夜。开始当分钟须在线且空闲，错过不补跑。结束指令需窗口在线接收，已提交的帖子可能仍会完成。</p>
 <label>应用到 <select id="target"></select></label>
-<label>任务 <select id="mode"><option value="off">关闭计划</option><option value="search">搜索</option><option value="browse-post">浏览＋发帖</option><option value="browse-news">浏览＋转发</option><option value="browse-only">仅浏览</option></select></label>
+<label>任务 <select id="mode"><option value="off">关闭计划</option><option value="search">搜索</option><option value="browse-post">浏览＋发帖</option><option value="browse-news">浏览＋转发</option><option value="browse-only">仅浏览</option><option value="search-news">搜索＋转发</option></select></label>
 <label>开始 <input id="from-time" type="time"></label><label>结束 <input id="to-time" type="time"></label>
 <p id="plan-result" role="status"></p><button class="button primary" id="save-plan">保存计划</button></dialog><dialog id="dresser" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>皮肤商城</h2>
 <div id="shopTabs"><button>精选</button><button>内置</button><button>已下载</button><button>收藏</button><button>在线</button><button>导入 ZIP</button><button>制作皮肤</button></div>

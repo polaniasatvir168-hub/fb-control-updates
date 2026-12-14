@@ -7,10 +7,10 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { createPosting } = require('./posting');
-const { MODES, MODE_NAMES, isMode, inferMode, normalizeTimerMode, browsingFlag } = require('./modes');
+const { MODES, MODE_NAMES, isMode, inferMode, normalizeTimerMode, browsingFlag, newsMode } = require('./modes');
 const dashboardAuth = require('./dashboard-auth')();
 const { createUpdater } = require('./updater');
-const DASHBOARD_VERSION = '1.6.10';
+const DASHBOARD_VERSION = '1.6.11';
 
 const port = Number(process.env.FB_CONTROL_PORT || 8765);
 const host = '127.0.0.1';
@@ -358,10 +358,20 @@ function handleAgent(body) {
   // In 浏览＋转发 the news job interrupts browsing (the extension drives news
   // before browsing and resumes browsing once the job finishes). A manual
   // trial round may also interrupt browsing. Posting/search still block it.
-  const newsReady = !command && !posting.mode(slot.slot).postingEnabled &&
-    ['idle','done','error'].includes(slot.state.status) &&
-    (getMode(slot.slot) === 'browse-news' || news.view(slot.slot).once === true || !saved.browsing?.[slot.slot]);
-  return { news:slot.capabilities.includes('news')?news.tick(slot.slot,newsReady,body.newsResult):null, command, ...posting.mode(slot.slot), browseOnly: saved.browsing?.[slot.slot] === true, regionConfig: { regionBlock: slotConfig(slot.slot).regionBlock !== false, blockedPlaces: sharedRegions.view().places.join('\n') }, regionRevision: sharedRegions.view().revision };
+  // In 搜索＋转发 the round interrupts search instead (the extension freezes
+  // the search timers during the round and refocuses the search tab after),
+  // except while a screened candidate is waiting on 添加/跳过 (hit/review
+  // with a current user): then the round is deferred, never dropped, and
+  // runs right after the candidate is handled.
+  const mode = getMode(slot.slot);
+  const reviewHold = ['hit', 'review'].includes(slot.state.status) && Boolean(slot.state.current);
+  const newsReady = !command && !posting.mode(slot.slot).postingEnabled && (mode === 'search-news'
+    ? !reviewHold
+    : ['idle','done','error'].includes(slot.state.status) &&
+      (mode === 'browse-news' || news.view(slot.slot).once === true || !saved.browsing?.[slot.slot]));
+  const deferMessage = mode === 'search-news' && reviewHold
+    ? '等待处理筛选结果，点添加或跳过后转发' : '';
+  return { news:slot.capabilities.includes('news')?news.tick(slot.slot,newsReady,body.newsResult,deferMessage):null, command, ...posting.mode(slot.slot), browseOnly: saved.browsing?.[slot.slot] === true, regionConfig: { regionBlock: slotConfig(slot.slot).regionBlock !== false, blockedPlaces: sharedRegions.view().places.join('\n') }, regionRevision: sharedRegions.view().revision };
 }
 
 function handleHistory(action, body) {
@@ -469,7 +479,7 @@ function checkedGroup(key) {
 }
 
 function rejectCommand(slot, type) {
-  if (getMode(slot.slot) !== 'off' && ['start','retry'].includes(type)) {
+  if (!['off', 'search-news'].includes(getMode(slot.slot)) && ['start','retry'].includes(type)) {
     return `此窗口处于「${MODE_NAMES[getMode(slot.slot)]}」模式，请先关闭该模式再启动搜索。`;
   }
   if (saved.browsing?.[slot.slot] && ['start','resume','skip','add'].includes(type)) return '请先暂停仅浏览。';
@@ -481,7 +491,7 @@ function rejectCommand(slot, type) {
     return '上一条命令尚未确认。';
   }
   const { status, current } = slot.state;
-  if (['start','retry'].includes(type)&&news.view(slot.slot).enabled)return '请先停止新闻计划。';
+  if (['start','retry'].includes(type)&&news.view(slot.slot).enabled&&getMode(slot.slot)!=='search-news')return '请先停止新闻计划。';
   if (type === 'retry' && (status !== 'error' || !slot.state.canRetry || saved.browsing?.[slot.slot] || posting.onlyPosting(slot.slot))) return '没有可恢复的搜索。';
   if (type === 'start' && !['idle', 'done', 'error'].includes(status)) return '请先结束当前任务。';
   if (type === 'pause' && !['running', 'cooldown'].includes(status)) return '当前状态无法暂停。';
@@ -520,7 +530,7 @@ function handleCommand(body) {
     if (!reason && body.type === 'tile' && accepted.length >= columns * rows) {
       reason = '超出所选排列容量。';
     }
-    if (['retry','tile'].includes(body.type) && slot.clientVersion !== '1.6.5' && (body.type === 'retry' || columns !== 3 || rows !== 3)) reason = '请先更新扩展到 1.6.5。';
+    if (['retry','tile'].includes(body.type) && slot.clientVersion !== '1.6.6' && (body.type === 'retry' || columns !== 3 || rows !== 3)) reason = '请先更新扩展到 1.6.6。';
     if (!reason && body.type === 'start' && config.randomSearch) {
       if (!slot.capabilities?.includes('randomFilter')) reason = '请重新加载新版连接器再启动随机搜索。';
       else {
@@ -539,7 +549,7 @@ function handleCommand(body) {
     slot.command = {
       id: crypto.randomUUID(), type: body.type, config, expectedUrl, expires: Date.now() + commandFor
     };
-    if(['stop','start'].includes(body.type)) manualEnd(slot.slot,'search');
+    if(['stop','start'].includes(body.type)&&getMode(slot.slot)!=='search-news') manualEnd(slot.slot,'search');
     accepted.push(slot.slot);
   }
   return { ok: true, accepted, rejected };
@@ -586,10 +596,20 @@ function applyMode(slot, mode, options = {}) {
   const newsView = news.view(id);
   const searchActive = Boolean(slot.command) ||
     ['running', 'paused', 'hit', 'review', 'cooldown'].includes(slot.state.status);
-  if (mode !== 'off' && searchActive) {
+  // 搜索＋转发 adopts a search that is already running (or waiting on a
+  // candidate) instead of forcing it to stop first; every other mode switch
+  // still refuses while search is active, and leaving 搜索＋转发 for a
+  // browse mode requires closing the mode first.
+  if (mode !== 'off' && mode !== 'search-news' && searchActive) {
     throw new RequestError('搜索正在进行，请先停止搜索再切换模式。', 409);
   }
-  if (mode !== 'browse-news' && newsView.job) {
+  if (mode === 'search-news' && !['off', 'search-news'].includes(current) && searchActive) {
+    throw new RequestError('搜索正在进行，请先停止搜索再切换模式。', 409);
+  }
+  if (mode === 'off' && current === 'search-news' && slot.command) {
+    throw new RequestError('上一条命令尚未确认，等确认后再关闭模式。', 409);
+  }
+  if (!newsMode(mode) && newsView.job) {
     throw new RequestError('新闻正在转发本轮，等本轮结束后再切换模式，避免重复转发。', 409);
   }
   if (mode !== 'browse-post' && ['preparing', 'submitting', 'uncertain'].includes(post.status)) {
@@ -598,14 +618,24 @@ function applyMode(slot, mode, options = {}) {
   if (mode === current && !options.force) return { mode: current };
   if (mode !== 'off' && !online(slot)) throw new RequestError('请先连接目标窗口。', 409);
   if ((mode === 'browse-news' || mode === 'browse-only') && !slot.capabilities?.includes('browseOnly')) {
-    throw new RequestError('这个窗口尚未加载浏览功能，请重新加载 1.6.5 扩展。', 409);
+    throw new RequestError('这个窗口尚未加载浏览功能，请重新加载 1.6.6 扩展。', 409);
   }
-  if (mode === 'browse-news' && !slot.capabilities?.includes('news')) {
+  if (newsMode(mode) && !slot.capabilities?.includes('news')) {
     throw new RequestError('请连接窗口并重新加载新版扩展。', 409);
   }
   // Validate prerequisites before stopping anything.
   let newsBody = null;
-  if (mode === 'browse-news' && !newsView.enabled) {
+  if (mode === 'search-news') {
+    const config = slotConfig(id);
+    if (!config.name && !config.url && !config.randomSearch) {
+      throw new RequestError('请先在「设置搜索」里保存此窗口的姓名、搜索链接或随机搜索，再切换到搜索＋转发。', 409);
+    }
+    configFrom(config, config);
+    if (config.randomSearch && !slot.capabilities?.includes('randomFilter')) {
+      throw new RequestError('请重新加载新版连接器再启动随机搜索。', 409);
+    }
+  }
+  if (newsMode(mode) && !newsView.enabled) {
     newsBody = options.newsBody || {
       action: 'start', pages: newsView.pages, minutes: newsView.minutes,
       time: newsView.time, automatic: newsView.automatic
@@ -625,7 +655,7 @@ function applyMode(slot, mode, options = {}) {
     }
   }
   // Stop the previous mode's plan.
-  if (mode !== 'browse-news' && newsView.enabled) news.stop(id);
+  if (!newsMode(mode) && newsView.enabled) news.stop(id);
   if (mode !== 'browse-post' && post.config.enabled) posting.control(id, 'pause');
   if (mode === 'browse-post') {
     posting.ensureBrowsePost(id);
@@ -635,12 +665,22 @@ function applyMode(slot, mode, options = {}) {
         options.confirmedAccountKey, options.confirmedFolder);
     }
   }
-  if (mode === 'browse-news' && !news.view(id).enabled) {
+  if (newsMode(mode) && !news.view(id).enabled) {
     news.configure(id, { ...newsBody, action: 'start' });
   }
   setModeRecord(id, mode);
   if (!options.fromTimer) manualEnd(id, current);
-  return { mode };
+  // 关闭搜索＋转发 also stops the search; entering it starts the search
+  // when it is not already running/waiting, so the mode runs both halves.
+  let searchError = '';
+  if (mode === 'off' && current === 'search-news' && searchActive) {
+    slot.command = { id: crypto.randomUUID(), type: 'stop', expires: Date.now() + commandFor };
+  } else if (mode === 'search-news' && !searchActive &&
+      ['idle', 'done', 'error'].includes(slot.state.status)) {
+    const result = handleCommand({ slots: [id], type: 'start' });
+    if (!result.accepted.length) searchError = result.rejected[0]?.reason || '搜索未能启动。';
+  }
+  return { mode, searchError };
 }
 function saveTimers({targets, mode, start, end}) {
   mode = normalizeTimerMode(mode);
@@ -674,7 +714,7 @@ function runTimer(slot, date) {
   const search = planMode === 'search';
   if (plan.active) {
     if(planMode==='browse-post' && !post.config.enabled){ savePlan({active:false,result:'发帖已暂停或结束'});return; }
-    if(planMode==='browse-news' && !news.view(id).enabled){ savePlan({active:false,result:'新闻计划已停止'});return; }
+    if(newsMode(planMode) && !news.view(id).enabled){ savePlan({active:false,result:'新闻计划已停止'});return; }
     if(search && ['done','error'].includes(status)){savePlan({active:false,result:'本轮已结束'});return;}
     if (date.getTime() < plan.until) return;
     if (search && ['running','paused','review','hit','cooldown'].includes(status)) {
@@ -685,7 +725,7 @@ function runTimer(slot, date) {
       catch {
         if (planMode === 'browse-post' && post.config.enabled &&
             ['scheduled','empty','preparing','submitting'].includes(post.status)) posting.control(id,'pause');
-        if (planMode === 'browse-news') news.stop(id);
+        if (newsMode(planMode)) news.stop(id);
         setModeRecord(id, 'off');
       }
     }
@@ -694,7 +734,7 @@ function runTimer(slot, date) {
   }
   if (clock !== plan.start || plan.day === day) return;
   try {
-    if(slot.clientVersion!=='1.6.5') throw new Error('扩展版本不匹配');
+    if(slot.clientVersion!=='1.6.6') throw new Error('扩展版本不匹配');
     if (search && (getMode(id) !== 'off' || news.view(id).enabled || saved.browsing?.[id] ||
         post.config.enabled || !['off','paused'].includes(post.status) ||
         !['idle','done'].includes(status))) throw new Error('已有任务或需处理');
@@ -723,7 +763,7 @@ async function health() {
   for (const slot of getStatus().slots) {
     const issues = [];
     if (!slot.online) issues.push(slot.configured ? '离线' : '未绑定');
-    if (slot.online && slot.clientVersion !== '1.6.5') issues.push('请更新扩展并重新加载');
+    if (slot.online && slot.clientVersion !== '1.6.6') issues.push('请更新扩展并重新加载');
     if (slot.state.status === 'error') issues.push(slot.state.message);
     if (!slot.config.name && !slot.config.url && !slot.config.randomSearch) issues.push('未设搜索条件');
     const folder = slot.posting.config.folder;
@@ -770,7 +810,7 @@ function getStatus() {
       browseOnly: saved.browsing?.[slot.slot] === true,
       pending: slot.command?.expires > Date.now() ? slot.command.type : null
     })),
-    dashboardVersion: DASHBOARD_VERSION, update: updater.view(), expectedExtensionVersion: '1.6.5',
+    dashboardVersion: DASHBOARD_VERSION, update: updater.view(), expectedExtensionVersion: '1.6.6',
     sharedRegions: sharedRegions.view(),
     cpuLoad:cpuLoad(),licenseOffline:licenseGate.offline(),licenseExpires:licenseGate.expiry(), serverTime:Date.now(),
     pairingCode: saved.pairingCode,
@@ -873,20 +913,25 @@ async function route(req, res) {
       confirmedAccountKey: body.confirmedAccountKey, confirmedFolder: body.confirmedFolder,
       newsBody: body.newsBody, force: true
     });
-    reply(res,{ ok:true, mode:result.mode, news:news.view(slot.slot), posting:posting.view(slot.slot) });
+    reply(res,{ ok:true, mode:result.mode, searchError:result.searchError || '', news:news.view(slot.slot), posting:posting.view(slot.slot) });
   } else if(pathname==='/api/news'){
     const slot=getSlot(body.slot),id=slot.slot
     if(body.action==='start'){
-      // 启动计划 = switch to 浏览＋转发 with the submitted settings.
-      applyMode(slot,'browse-news',{ newsBody:body, force:true });
+      // 启动计划 = switch to 浏览＋转发 (or stay in 搜索＋转发) with the
+      // submitted settings.
+      applyMode(slot, getMode(id)==='search-news' ? 'search-news' : 'browse-news',
+        { newsBody:body, force:true });
     } else if(body.action==='once'){
       if(!online(slot)||!slot.capabilities?.includes('news'))throw new RequestError('请连接窗口并重新加载新版扩展')
       if(slot.command||posting.mode(id).postingEnabled||!['off','paused'].includes(posting.view(id).status)||!['idle','done','error'].includes(slot.state.status))throw new RequestError('请先结束其他任务')
       if(news.view(id).enabled)throw new RequestError('请先停止当前新闻计划')
       news.configure(id,body);
     } else if(body.action==='stop'){
-      news.configure(id,body);
-      if(getMode(id)==='browse-news'){ setModeRecord(id,'off'); manualEnd(id,'browse-news'); }
+      if(newsMode(getMode(id))){
+        // Stopping the news plan exits the mode; in 搜索＋转发 that also
+        // stops the search (applyMode refuses while a round is mid-flight).
+        applyMode(slot,'off',{ force:true });
+      } else news.configure(id,body);
     } else {
       news.configure(id,body);
     }
@@ -907,7 +952,7 @@ async function route(req, res) {
       reply(res,{ posting: posting.view(slot.slot) });
     } else if (body.action==='once') {
       if (getMode(slot.slot)!=='off' || news.view(slot.slot).enabled || saved.browsing?.[slot.slot]) {
-        throw new RequestError('只测一轮前请先关闭当前模式（浏览＋发帖/浏览＋转发/仅浏览）。', 409);
+        throw new RequestError('只测一轮前请先关闭当前模式（浏览＋发帖/浏览＋转发/仅浏览/搜索＋转发）。', 409);
       }
       if (!online(slot)) throw new RequestError('请先连接目标窗口。', 409);
       reply(res, posting.control(slot.slot,'once',body.confirmedAccountKey,body.confirmedFolder));
