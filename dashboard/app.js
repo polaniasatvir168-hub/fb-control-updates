@@ -356,7 +356,7 @@ function isRelevant(info, type) {
   if (info.posting?.config?.enabled && info.posting.config.onlyPosting && ['start', 'pause', 'resume', 'skip', 'add'].includes(type)) return false;
   if (type === 'cancel-tasks') return true;
   if (type === 'settings' || type === 'posting') return true;
-  if (type === 'unbind') return info.configured && !info.online;
+  if (type === 'unbind') return Boolean(info.configured);
   if (!info.online) return false;
   const status = info.state?.status;
   switch (type) {
@@ -769,7 +769,7 @@ async function slotAction(slot, type) {
     return;
   }
   if (type === 'unbind') {
-    const confirmed = await askConfirmation('解除窗口绑定', `解除 ${numberLabel(slot)} 号窗口的离线绑定，释放该编号。`, '解除绑定');
+    const confirmed = await askConfirmation('解除窗口绑定', `解除 ${numberLabel(slot)} 号窗口的绑定并释放该编号。该窗口的运行模式、新闻转发、每日定时和浏览将停止，发帖计划将暂停；之后需重新配对才能再用。`, '解除绑定');
     if (!confirmed || !canAct(item.info, type)) return;
     submitting.add(slot);
     render();

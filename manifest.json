@@ -1,30 +1,22 @@
 {
-  "version": "1.6.7",
-  "notes": "修复浏览＋转发模式切换失败（发帖待确认账号时切不过去）；确认框改为页面内弹窗，错误提示更明显",
+  "version": "1.6.8",
+  "notes": "单卡槽解绑：在线窗口也能在卡片上解除绑定（发帖提交中/新闻转发中会拒绝，避免重复）",
   "files": [
     {
       "path": "server.js",
-      "sha256": "4dcbced2581d174bf17fdf1d2e980d957f572f1477fdda2f000824366cd2c8ca"
-    },
-    {
-      "path": "posting.js",
-      "sha256": "614d3e18fe559020e7ea76aa0eadc746e4a20944aedc7e3caf287a4a4cd72b31"
+      "sha256": "e8e68dcc61b9ec4775ff77c8558b49dbceb835128f27fbfef218c04dc76087ac"
     },
     {
       "path": "updater.js",
-      "sha256": "5ddf701eeca7a26a4a9d0b5cee10e98eead92510c66fba59b7ee600620c29fca"
+      "sha256": "624cb148338dd8bc2371aed63b6caa0b3e6ba8e28c12ff0b6e64912380a64858"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "b38ed94a64e216f4f77c65c84c50bf1804899550f4d3ce70412780d9012788d8"
+      "sha256": "9fc34d2f223edf1309adb457b6ad5990aa6e0e35e513dbae93bb030080df27b1"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "05956bac6612d0a6a439ab1c21dc0d013cf8ebe4533bb9243e6c16e55f11919a"
-    },
-    {
-      "path": "dashboard/styles.css",
-      "sha256": "f584462f50dc1b339789ab70e5bbfadb423592651a72a2134ddc84fddc714092"
+      "sha256": "9909ebe9ea766840ae3d7a175e96f11d55cc9cfc517fea780c01a5d124e9122e"
     }
   ]
 }

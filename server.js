@@ -10,7 +10,7 @@ const { createPosting } = require('./posting');
 const { MODES, MODE_NAMES, isMode, inferMode, normalizeTimerMode, browsingFlag } = require('./modes');
 const dashboardAuth = require('./dashboard-auth')();
 const { createUpdater } = require('./updater');
-const DASHBOARD_VERSION = '1.6.7';
+const DASHBOARD_VERSION = '1.6.8';
 
 const port = Number(process.env.FB_CONTROL_PORT || 8765);
 const host = '127.0.0.1';
@@ -1007,7 +1007,15 @@ async function route(req, res) {
   } else if (pathname === '/api/unbind') {
     const authenticated = Object.hasOwn(body, 'password') || extensionOrigin;
     const slot = authenticated ? authAgent(body) : getSlot(body.slot);
-    if (!authenticated && online(slot)) throw new RequestError('只能在中控解绑离线窗口。', 409);
+    if (!authenticated) {
+      if (!saved.bindings[slot.slot]) throw new RequestError('该窗口尚未绑定，无需解绑。', 409);
+      if (['submitting', 'uncertain'].includes(posting.view(slot.slot).status)) {
+        throw new RequestError('发帖正在提交或待核对，处理完本轮后再解绑，避免重复发帖。', 409);
+      }
+      if (news.view(slot.slot).job) {
+        throw new RequestError('新闻正在转发本轮，等本轮结束后再解绑，避免重复转发。', 409);
+      }
+    }
     unbind([slot]);
     reply(res, { ok: true });
   } else {
