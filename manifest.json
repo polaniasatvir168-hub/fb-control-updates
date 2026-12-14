@@ -1,22 +1,22 @@
 {
-  "version": "1.6.8",
-  "notes": "单卡槽解绑：在线窗口也能在卡片上解除绑定（发帖提交中/新闻转发中会拒绝，避免重复）",
+  "version": "1.6.9",
+  "notes": "修复新闻转发没点分享：菜单未出现限次重点击、菜单/提交识别加固、悬浮条显示步骤与候选数；扩展升1.6.4需手动重载每个窗口",
   "files": [
     {
       "path": "server.js",
-      "sha256": "e8e68dcc61b9ec4775ff77c8558b49dbceb835128f27fbfef218c04dc76087ac"
+      "sha256": "a0ba05cec22ae6f343aff377ce5e1f836dff25ce271997d214b775bf75e1d172"
     },
     {
       "path": "updater.js",
-      "sha256": "624cb148338dd8bc2371aed63b6caa0b3e6ba8e28c12ff0b6e64912380a64858"
+      "sha256": "960a1e3c8c10dec5ba9369018ff82cc4d2fb26bdff9fdb269b79b5864686aaf3"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "9fc34d2f223edf1309adb457b6ad5990aa6e0e35e513dbae93bb030080df27b1"
+      "sha256": "adf6e1528835d0daeeb9bdc3a3311eb396250f42c0a9d18644fcd2c8e7076f11"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "9909ebe9ea766840ae3d7a175e96f11d55cc9cfc517fea780c01a5d124e9122e"
+      "sha256": "a9864b36a34d06119a745901461f232c7a58e5db52c15b19acc2255f5241a480"
     }
   ]
 }

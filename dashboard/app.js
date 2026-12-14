@@ -360,7 +360,7 @@ function isRelevant(info, type) {
   if (!info.online) return false;
   const status = info.state?.status;
   switch (type) {
-    case 'retry': return status==='error' && info.state.canRetry && !info.browseOnly && info.clientVersion==='1.6.3';
+    case 'retry': return status==='error' && info.state.canRetry && !info.browseOnly && info.clientVersion==='1.6.4';
     case 'start': return ['idle', 'done', 'error'].includes(status);
     case 'pause': return ['running', 'cooldown'].includes(status);
     case 'resume': return status === 'paused';
@@ -507,7 +507,7 @@ function updateCard({ info, nodes }, [activity, activityLabel]) {
     ? `地区排除 ${count(state.regionSkipped)} · 历史重复 ${count(state.duplicates)} · 无更新时间 ${count(state.missingUpdate)} · 日期读取失败 ${count(state.readFailed)}` : '';
   const reviewAge = review && state.attentionAt
     ? '待审核 ' + Math.max(0, Math.floor((Date.now() - state.attentionAt) / 60000)) + ' 分钟' : '';
-  const version = online ? (info.clientVersion ? '扩展 ' + info.clientVersion + (info.clientVersion==='1.6.3'?'':' · 请更新至 1.6.3') : '扩展版本未知，请重新加载连接器') : '';
+  const version = online ? (info.clientVersion ? '扩展 ' + info.clientVersion + (info.clientVersion==='1.6.4'?'':' · 请更新至 1.6.4') : '扩展版本未知，请重新加载连接器') : '';
   nodes.message.textContent = [info.news?.enabled&&newsText(info.news),version, info.browseOnly && online && !info.capabilities?.includes('browseOnly') ? '当前扩展未支持仅浏览，请更新并重新加载' : message, scanStats, reviewAge].filter(Boolean).join(' · ');
   const log = nodes.element.querySelector('.region-log');
   const entries = state?.regionLog || [];
