@@ -10,7 +10,7 @@ const { createPosting } = require('./posting');
 const { MODES, MODE_NAMES, isMode, inferMode, normalizeTimerMode, browsingFlag } = require('./modes');
 const dashboardAuth = require('./dashboard-auth')();
 const { createUpdater } = require('./updater');
-const DASHBOARD_VERSION = '1.6.6';
+const DASHBOARD_VERSION = '1.6.7';
 
 const port = Number(process.env.FB_CONTROL_PORT || 8765);
 const host = '127.0.0.1';
