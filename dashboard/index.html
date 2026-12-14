@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FB 窗口中控</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+<link rel="stylesheet" href="/skins.css"><script defer src="/studio.js"></script><script defer src="/anchors.js"></script><script defer src="/effects.js"></script><script defer src="/skins.js"></script></head>
+<body><canvas id="fxCanvas" aria-hidden="true" hidden></canvas>
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <h1>FB 窗口中控 1.6.6</h1>
+    </div>
+    <div class="header-tools"><a href="/license" target="_blank" rel="noopener" id="license-clock">正在检查授权</a><button class="button compact" id="dress">皮肤中心</button><select id="palette" aria-label="界面配色"><option value="iris">紫罗兰</option><option value="mint">薄荷海岸</option><option value="rose">落日珊瑚</option><option value="ocean">深海蓝</option><option value="amber">黑金琥珀</option><option value="forest">松林绿</option><option value="sakura">樱花粉</option><option value="slate">月光银灰</option></select><button class="button compact" id="theme">浅色模式</button><button class="button compact" id="health">一键体检</button><button class="button compact" id="check-update">检查更新</button><button class="button compact" id="plans">定时任务</button>
+      <div class="connection" id="connection" role="status"><span class="dot"></span>连接中控服务…</div>
+      <button type="button" class="button compact" id="reload-dashboard">刷新中控页面</button>
+      <button type="button" class="button compact" id="unbind-all" disabled>解除所有绑定</button>
+    </div>
+  </header>
+
+  
+
+  <main class="layout">
+    <aside class="settings" aria-label="连接和筛选参数">
+      <section class="panel pairing">
+        <h2>绑定浏览器</h2>
+        <p>在目标窗口打开扩展，选择 01–12 的编号，输入下方配对码。</p>
+        <div class="pairing-field">
+          <span class="pairing-code" id="pairing-code" aria-label="配对码">—</span>
+          <button type="button" class="button compact" id="copy-code" disabled>复制</button>
+        </div>
+      </section>
+
+      <details class="panel regions"><summary>共享地区黑名单</summary>
+        <p>12 个窗口共用，保存后运行中的搜索会同步更新。</p>
+        <label>添加遗漏地区<textarea id="shared-region-input" rows="2" placeholder="输入地区名称，每行一个"></textarea></label>
+        <button type="button" class="button" id="shared-region-add">添加到共享库</button>
+        <label>已保存地区<select id="shared-region-list" size="5" multiple aria-label="已保存的共享地区"></select></label>
+        <button type="button" class="button" id="shared-region-remove">删除选中地区</button>
+        <p id="shared-region-status" role="status"></p>
+      </details>
+      <section class="panel configuration">
+        <div class="section-heading">
+          <h2 id="config-title">01 号窗口设置</h2>
+          <span class="form-status" id="form-status" role="status"></span>
+        </div>
+        <form id="config" autocomplete="off">
+          <label><input type="checkbox" name="randomSearch"> 随机姓氏和城市</label>
+          <p class="form-hint">逐个筛选主页更新时间。筛完或无结果时自动换组，达到最多检查人数后停止。12 个窗口共用记录，相同姓氏和城市只分配一次。</p>
+          <label>搜索姓名
+            <input name="name" maxlength="200" placeholder="输入要搜索的人名">
+          </label>
+          <label>城市筛选（可选）
+            <input name="city" list="city-options" maxlength="60" placeholder="输入城市名或拼音后选择">
+            <datalist id="city-options"></datalist>
+          </label>
+          <label>Facebook 人员搜索链接
+            <input name="url" type="url" maxlength="3000" spellcheck="false" placeholder="https://www.facebook.com/search/people/…">
+          </label>
+          <p class="form-hint">选定城市后会添加或覆盖链接里的城市条件；各卡槽分别保存姓名和城市。</p>
+          <div class="fields">
+            <label>更新期限
+              <span class="input-unit"><input name="maxDays" type="number" min="0" max="36500" step="1" required><span>天</span></span>
+            </label>
+            <label>最多检查
+              <span class="input-unit"><input name="maxCount" type="number" min="1" max="10000" step="1" required><span>人 / 窗</span></span>
+            </label>
+          </div>
+          <label>添加后等待
+            <span class="input-unit"><input name="reviewSeconds" type="number" min="10" max="3600" step="1" required><span>秒</span></span>
+          </label>
+          <details>
+            <summary>页面等待时间</summary>
+            <div class="fields">
+              <label>个人主页
+                <span class="input-unit"><input name="profileWait" type="number" min="1" max="120" step="1" required><span>秒</span></span>
+              </label>
+              <label>更新时间弹窗
+                <span class="input-unit"><input name="modalWait" type="number" min="1" max="120" step="1" required><span>秒</span></span>
+              </label>
+            </div>
+          </details>
+          <details>
+            <summary>地区黑名单</summary>
+            <label><input name="regionBlock" type="checkbox" checked> 跳过东南亚、台湾、澳门、香港及自定义地区</label>
+            <p class="form-hint">内置地区包括马来西亚、新加坡、泰国、越南、老挝、柬埔寨、缅甸、印度尼西亚、菲律宾、文莱、东帝汶，以及台湾、香港、澳门。</p>
+          </details>
+          <button type="button" class="button compact" id="copy-search-config">复制搜索设置到已选窗口</button>
+          <button type="submit" class="button primary save" id="save-config" disabled>保存此窗口</button>
+        </form>
+      </section>
+    </aside>
+
+    <section class="workspace" aria-labelledby="workspace-title">
+      <div class="workspace-heading">
+        <div>
+          <h2 id="workspace-title">窗口任务总览</h2>
+          <p><time id="local-time"></time></p>
+        </div>
+      </div>
+      <dl class="metrics">
+        <div class="metric"><dt>在线窗口</dt><dd><span id="online-count">0</span><small> / 12</small></dd></div>
+        <div class="metric"><dt>达标人数</dt><dd id="total-hits">0</dd></div>
+        <div class="metric attention"><dt>待审核</dt><dd id="review-count">0</dd></div>
+        <div class="metric"><dt>已去重检查</dt><dd id="unique-count">0</dd></div>
+      </dl>
+
+      <dl class="task-summary" aria-label="窗口任务状态">
+        <div data-activity="active"><dt>执行中</dt><dd id="task-active">0</dd></div>
+        <div data-activity="waiting"><dt>等待中</dt><dd id="task-waiting">0</dd></div>
+        <div data-activity="attention"><dt>待处理</dt><dd id="task-attention">0</dd></div>
+        <div data-activity="inactive"><dt>未运行</dt><dd id="task-inactive">12</dd></div>
+      </dl>
+
+      <button class="button compact" type="button" id="open-shared-history">共享筛选记录库</button>
+      <div class="control-strip">
+        <div class="filters" role="group" aria-label="窗口筛选">
+          <button class="filter active" data-filter="all" type="button" aria-pressed="true">全部</button>
+          <button class="filter" data-filter="online" type="button" aria-pressed="false">在线</button>
+          <button class="filter" data-filter="hits" type="button" aria-pressed="false">待处理</button>
+          <button type="button" class="button compact" id="next-attention">下一项待处理</button>
+        </div>
+        <div class="batch" role="group" aria-label="批量操作">
+          <span id="batch-label">全部在线</span>
+          <button type="button" class="button compact" id="clear-selection" hidden>取消选择</button>
+          <button type="button" class="button compact" data-batch="pause" disabled>暂停</button>
+          <button type="button" class="button compact" data-batch="resume" disabled>恢复</button>
+          <button type="button" class="button compact" data-batch="stop" disabled>停止</button>
+          <button type="button" class="button compact danger" id="cancel-all-tasks" disabled>取消所有窗口任务</button>
+          <select id="grid" aria-label="排列列数和行数"></select><button type="button" class="button compact" id="tile-windows" disabled>一键排列</button>
+        </div>
+      </div>
+
+      <div class="cards" id="cards"></div>
+      <p class="empty" id="empty" hidden></p>
+    </section>
+  </main>
+
+  <template id="card-template">
+    <article class="card">
+      <header class="card-header">
+        <span class="window-number"></span>
+        <h3></h3>
+        <span class="status-chip"><i class="dot" aria-hidden="true"></i><span></span></span>
+        <input type="checkbox" class="slot-select">
+      </header>
+      <div class="card-counts"><span>检查 <b class="checked">0</b></span><span>达标 <b class="hits">0</b></span></div>
+      <p class="plan-note" hidden></p><div class="card-detail">
+        <div class="candidate" hidden>
+          <strong class="candidate-name"></strong>
+          <span class="candidate-time"></span>
+        </div>
+        <p class="card-message"></p>
+        <p class="card-posting" hidden></p><details class="post-extra" hidden><summary>发帖详情</summary><div></div></details>
+        <details class="region-log" hidden><summary>最近地区判定</summary><ul></ul></details>
+      </div>
+      <div class="card-actions">
+        <button type="button" class="button compact" data-action="settings">设置搜索</button>
+        <button type="button" class="button compact" data-action="posting">设置发帖</button>
+        <button type="button" class="button compact" data-search-toggle disabled>启动搜索</button>
+        <button type="button" class="button compact" data-post-toggle disabled>启动发帖</button>
+        <button type="button" class="button compact" data-action="retry">继续原搜索</button><button type="button" class="button compact" data-action="stop">停止搜索</button>
+        <button type="button" class="button compact danger" data-action="cancel-tasks">取消任务</button>
+        <button type="button" class="button compact" data-action="view">查看窗口</button>
+        <button type="button" class="button compact" data-action="skip">跳过</button>
+        <button type="button" class="button compact danger" data-action="add">添加好友</button>
+        <button type="button" class="button compact" data-action="unbind">解除绑定</button>
+      </div>
+    </article>
+  </template>
+
+  <dialog id="post-dialog" class="configuration post-dialog" aria-labelledby="post-title" aria-describedby="post-description">
+    <h2 id="post-title"></h2>
+    <div id="mode-picker">
+      <p>运行模式（三选一，切换自动停掉上一种）</p>
+      <div class="post-resolve">
+        <button type="button" class="button compact" data-mode="browse-post">浏览＋发帖</button>
+        <button type="button" class="button compact" data-mode="browse-news">浏览＋转发</button>
+        <button type="button" class="button compact" data-mode="browse-only">仅浏览</button>
+        <button type="button" class="button compact" data-mode="off">关闭</button>
+      </div>
+      <p id="mode-state"></p><strong id="mode-error"></strong>
+    </div>
+    <details id="news-panel"><summary>浏览＋转发</summary>
+<p>平时浏览首页；到间隔打断浏览，随机选一个主页转发今天能识别时间的最新原帖，转完继续浏览。时间按本机计算。与发帖模式互斥。</p>
+<label>Facebook 主页 · 每行一个<textarea id="news-pages" rows="5"></textarea></label>
+<label>运行方式<select id="news-mode"><option value="interval">按间隔</option><option value="daily">每天固定时间</option></select></label>
+<label id="news-int">间隔（分钟）<input type="number" id="news-min" min="1" max="43200"></label>
+<label hidden id="news-at">每天<input type="time" id="news-time"></label>
+<label><span><input type="checkbox" id="news-auto"> 自动分享到个人动态，沿用 Facebook 默认受众</span></label>
+<small>未勾选时需在 Facebook 手动确认，完成后点「已完成分享」。试运行始终手动确认。无法确认提交结果时请先检查个人主页。</small>
+<div class="post-resolve"><button type="button" class="button compact" data-news="save">保存新闻设置</button><button type="button" class="button compact" data-news="once">立即试一轮</button><button type="button" class="button compact" data-news="start">启动计划</button><button type="button" class="button compact" data-news="stop">停止新闻</button></div>
+<p id="news-state"></p><strong id="news-error"></strong></details>
+<p id="post-description">每次随机选一张当前 Facebook 账号未发布过的图片。发帖设为公开。</p>
+    <div class="post-overview">
+      <dl class="post-stats">
+        <div><dt>状态</dt><dd id="post-status"></dd></div>
+        <div><dt>下次发帖</dt><dd id="post-next"></dd></div>
+        <div><dt>已发布</dt><dd id="post-count"></dd></div>
+        <div><dt>最近发布</dt><dd id="post-last"></dd></div>
+      </dl>
+      <p id="post-account"></p>
+      <div class="post-resolve">
+        <button type="button" class="button compact" data-post-control="start">启动发帖</button>
+        <button type="button" class="button compact" data-post-control="pause">暂停发帖</button>
+        <button type="button" class="button compact" data-post-control="resume">继续发帖</button>
+        <button type="button" class="button compact" data-post-control="once">只测一轮</button>
+        <button type="button" class="button compact" id="post-preview">预览已保存计划</button>
+        <button type="button" class="button compact" id="copy-post-intervals">复制发帖间隔到已选窗口</button>
+      </div>
+      <p id="post-file" hidden></p>
+      <p id="post-message" hidden></p>
+      <div class="post-resolve" id="post-recovery" hidden>
+        <button type="button" class="button compact" id="post-recover">处理卡住的发帖</button>
+      </div>
+      <div class="post-resolve" id="post-resolve" hidden>
+        <a id="post-profile" target="_blank" rel="noopener noreferrer">打开个人主页核对</a>
+        <button type="button" class="button compact" data-post-outcome="published">确认已发布</button>
+        <button type="button" class="button compact" data-post-outcome="not-published">确认未发布</button>
+      </div>
+    </div>
+    <details id="post-history">
+      <summary>已发布图片</summary>
+      <ol id="post-history-list" hidden></ol>
+      <p id="post-history-message" role="status"></p>
+      <button type="button" class="button compact" id="post-history-more" hidden>加载更多</button>
+    </details>
+    <form id="post-form" autocomplete="off">
+      <fieldset>
+        <div class="post-folder">
+          <label>图片文件夹
+            <input name="folder" type="text" maxlength="1000" spellcheck="false" list="post-known-folders" placeholder="C:\Users\你的用户名\Desktop\抽象图">
+            <datalist id="post-known-folders"></datalist>
+          </label>
+          <div class="post-folder-buttons">
+            <button type="button" class="button compact" id="post-desktop">使用桌面「抽象图」</button>
+            <button type="button" class="button compact" id="post-folder">选择其他文件夹</button>
+          </div>
+        </div>
+        <label class="post-enabled">
+          <input type="checkbox" name="onlyPosting" aria-describedby="post-cycle-hint">
+          浏览＋发帖（两轮之间回首页浏览）
+        </label>
+        <label class="post-enabled"><input type="checkbox" name="openPosts">浏览时打开帖子</label>
+        <p class="post-cycle-hint" id="post-cycle-hint">暂停此窗口的搜索，使用当前标签页发帖。两轮之间回首页滚动，结果未确认时自动安排下一张。</p>
+        <div class="fields">
+          <label>最短发帖间隔
+            <span class="input-unit"><input name="minMinutes" type="number" min="1" max="1440" step="1" required><span>分钟</span></span>
+          </label>
+          <label>最长发帖间隔
+            <span class="input-unit"><input name="maxMinutes" type="number" min="1" max="1440" step="1" required><span>分钟</span></span>
+          </label>
+        </div>
+        <p class="form-hint">每轮在此范围内随机等待。两项填相同的数字即可固定间隔。</p>
+      </fieldset>
+      <p id="post-form-status" class="form-status" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="button" id="post-close">关闭</button>
+        <button type="submit" class="button primary" id="post-save" disabled>保存计划</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-description"></p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="button" autofocus>取消</button>
+        <button type="submit" value="confirm" class="button danger" id="confirm-button"></button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <dialog id="shared-history">
+    <h2>共享筛选记录库</h2>
+    <form id="shared-history-search">
+      <label>姓名、搜索词或主页地址 <input name="query" type="search" maxlength="300"></label>
+      <button class="button compact" type="submit">查询</button>
+    </form>
+    <p id="shared-history-message" role="status"></p>
+    <ol id="shared-history-items"></ol>
+    <div class="dialog-actions">
+      <button class="button" type="button" id="shared-history-more">加载更多</button>
+      <form method="dialog"><button class="button">关闭</button></form>
+    </div>
+  </dialog>
+<dialog id="diagnosis" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>窗口体检 · 中控 1.6.6 / 扩展 1.6.3</h2><p>版本不一致时，请在相应浏览器的扩展管理页重新加载新版连接器。</p><table><thead><tr><th>窗口</th><th>扩展</th><th>检查结果</th><th>图片目录</th></tr></thead><tbody></tbody></table></dialog>
+<dialog id="update-dialog" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>中控更新</h2>
+<p>当前版本：<strong id="update-current">1.6.6</strong>。更新文件放在公开 GitHub 仓库，点「检查更新」后如有新版，再点「立即更新」，中控会自动下载、校验、备份旧文件并重启。扩展不在自动更新范围内。</p>
+<label>更新源地址（manifest.json 的 raw 链接）<input id="update-source" type="url" spellcheck="false" placeholder="https://raw.githubusercontent.com/用户名/仓库/main/manifest.json"></label>
+<div class="post-resolve"><button type="button" class="button compact" id="update-save-source">保存地址</button><button type="button" class="button compact" id="update-check">检查更新</button><button type="button" class="button compact" id="update-apply" hidden>立即更新</button></div>
+<p id="update-status" role="status"></p></dialog>
+<dialog id="schedule" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>每日定时任务</h2>
+<p>按中控电脑时间执行，可跨午夜。开始当分钟须在线且空闲，错过不补跑。结束指令需窗口在线接收，已提交的帖子可能仍会完成。</p>
+<label>应用到 <select id="target"></select></label>
+<label>任务 <select id="mode"><option value="off">关闭计划</option><option value="search">搜索</option><option value="browse-post">浏览＋发帖</option><option value="browse-news">浏览＋转发</option><option value="browse-only">仅浏览</option></select></label>
+<label>开始 <input id="from-time" type="time"></label><label>结束 <input id="to-time" type="time"></label>
+<p id="plan-result" role="status"></p><button class="button primary" id="save-plan">保存计划</button></dialog><dialog id="dresser" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>皮肤商城</h2>
+<div id="shopTabs"><button>精选</button><button>内置</button><button>已下载</button><button>收藏</button><button>在线</button><button>导入 ZIP</button><button>制作皮肤</button></div>
+<div id="remote" hidden><p>填入公开仓库的原始目录链接。联网检查只在打开在线页或点击检查时进行。</p><input id="originStore" placeholder="https://raw.githubusercontent.com/用户名/仓库/main/index.json"><button id="refreshStore" class="button">检查更新</button></div>
+<input hidden type="file" accept=".zip" id="zipPack"><div id="shopFilters"><select id="hdFilter" aria-label="精选画质"><option value="hd">高清 1774 × 887</option><option value="classic">经典精选</option><option value="all">全部精选</option></select><input id="skinSearch" placeholder="搜索皮肤名称"><select id="skinCategory" aria-label="分类"></select></div>
+<p id="shopMsg" role="status"></p><div id="trySkin" hidden><strong></strong><button class="button" id="keepSkin">安装并使用</button><button id="undoSkin" class="button">取消预览</button></div><section hidden id="studio">
+<div><label>皮肤名称<input id="designName" maxlength="30" placeholder="默认用图片名"></label>
+<label>背景图片<input type="file" accept="image/png,image/jpeg,image/webp" id="designCover"></label>
+<label>按钮图片（选填）<input type="file" accept="image/png,image/jpeg,image/webp" id="designButton"></label>
+<label>基础风格<select id="designStyle"></select></label>
+<p>背景生成 1774 × 887，按比例居中裁切。建议使用不小于该尺寸的横图，小图放大不会增加细节。按钮自动适配，建议使用中间留空的深色长条图片。留空时使用所选风格的按钮。</p>
+<button id="designSave" class="button">生成预览</button> <button id="designExport" class="button">导出 ZIP</button></div>
+<div><canvas width="1774" height="887" id="coverCanvas"></canvas><canvas width="484" height="181" id="buttonCanvas"></canvas></div></section>
+<div id="catalog"></div><div id="pager" hidden><button id="prevSet">上一页</button><span></span><button id="nextSet">下一页</button></div><footer><button id="plain" class="button">恢复原版</button><button id="shuffle" class="button">随机换肤</button><div class="fxControls"><label>动态效果 <select id="fxMode"><option value="0">静态</option><option value="1" selected>节能</option><option value="2">均衡</option><option value="3">极致</option></select></label><label title="CPU 达到 85% 暂停，连续三次不超过 65% 恢复"><input type="checkbox" id="fxGuard" checked> 高负载保护</label><output id="fxStatus"></output></div><button id="nativeView" class="button">原图 100%</button><output id="resolution"></output><label>背景显示<select id="wallFit"><option value="native">原图大小（不放大）</option><option value="fit">完整显示</option><option value="cover">铺满裁切</option></select></label><label>背景缩放<input id="wallZoom" type="range" min="40" max="140" step="5"><output id="zoomVal"></output></label><label>面板不透明度<input id="panelAlpha" type="range" min="35" max="95" step="5"></label><label>背景浓度<input id="strength" type="range" min="0" max="100" step="10"></label></footer></dialog></body>
+</html>
+

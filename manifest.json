@@ -1,0 +1,18 @@
+{
+  "version": "1.6.6",
+  "notes": "自动更新源已内置：以后不用填地址，点检查更新即可（首次联网更新测试版）",
+  "files": [
+    {
+      "path": "server.js",
+      "sha256": "6b2eaaca597118c0331381165a3c3edba16291389e2757fe2314c7945be18eb2"
+    },
+    {
+      "path": "updater.js",
+      "sha256": "bc882acd44b9019626f6c30ea328deeeca6310fefc4087a5f57793a184803849"
+    },
+    {
+      "path": "dashboard/index.html",
+      "sha256": "97e051c1cc1e9ea72c53af9af30de3cad9b3f62a6b8291fd8dc80c923cce913c"
+    }
+  ]
+}
