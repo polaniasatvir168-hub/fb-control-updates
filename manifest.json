@@ -1,22 +1,22 @@
 {
-  "version": "1.6.9",
-  "notes": "修复新闻转发没点分享：菜单未出现限次重点击、菜单/提交识别加固、悬浮条显示步骤与候选数；扩展升1.6.4需手动重载每个窗口",
+  "version": "1.6.10",
+  "notes": "修复小窗口浏览加载不出：分步渐进滚动+wheel事件、骨架停滞自动上下抖动、底部哨兵入视口；扩展升1.6.5需手动重载每个窗口",
   "files": [
     {
       "path": "server.js",
-      "sha256": "a0ba05cec22ae6f343aff377ce5e1f836dff25ce271997d214b775bf75e1d172"
+      "sha256": "eec80523c11e78774cabfc1e3b39ac76db33674f4fa21cf2cdc699a44c95b10e"
     },
     {
       "path": "updater.js",
-      "sha256": "960a1e3c8c10dec5ba9369018ff82cc4d2fb26bdff9fdb269b79b5864686aaf3"
+      "sha256": "79d4aeef812e2f38e2964c2061f12f30af1f4c5f0e0852c57d94ce5e216aa63f"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "adf6e1528835d0daeeb9bdc3a3311eb396250f42c0a9d18644fcd2c8e7076f11"
+      "sha256": "dee1892f5aadce29112681dd50d5245697086fcecaef528c5df5b2189d783bae"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "a9864b36a34d06119a745901461f232c7a58e5db52c15b19acc2255f5241a480"
+      "sha256": "a0b1dfca2cb2ed82b3ceb2ab5f87988f74130bccf4628bb6a715a0732bfa872e"
     }
   ]
 }

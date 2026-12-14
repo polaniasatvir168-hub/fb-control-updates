@@ -10,7 +10,7 @@ const { createPosting } = require('./posting');
 const { MODES, MODE_NAMES, isMode, inferMode, normalizeTimerMode, browsingFlag } = require('./modes');
 const dashboardAuth = require('./dashboard-auth')();
 const { createUpdater } = require('./updater');
-const DASHBOARD_VERSION = '1.6.9';
+const DASHBOARD_VERSION = '1.6.10';
 
 const port = Number(process.env.FB_CONTROL_PORT || 8765);
 const host = '127.0.0.1';
@@ -520,7 +520,7 @@ function handleCommand(body) {
     if (!reason && body.type === 'tile' && accepted.length >= columns * rows) {
       reason = '超出所选排列容量。';
     }
-    if (['retry','tile'].includes(body.type) && slot.clientVersion !== '1.6.4' && (body.type === 'retry' || columns !== 3 || rows !== 3)) reason = '请先更新扩展到 1.6.4。';
+    if (['retry','tile'].includes(body.type) && slot.clientVersion !== '1.6.5' && (body.type === 'retry' || columns !== 3 || rows !== 3)) reason = '请先更新扩展到 1.6.5。';
     if (!reason && body.type === 'start' && config.randomSearch) {
       if (!slot.capabilities?.includes('randomFilter')) reason = '请重新加载新版连接器再启动随机搜索。';
       else {
@@ -598,7 +598,7 @@ function applyMode(slot, mode, options = {}) {
   if (mode === current && !options.force) return { mode: current };
   if (mode !== 'off' && !online(slot)) throw new RequestError('请先连接目标窗口。', 409);
   if ((mode === 'browse-news' || mode === 'browse-only') && !slot.capabilities?.includes('browseOnly')) {
-    throw new RequestError('这个窗口尚未加载浏览功能，请重新加载 1.6.4 扩展。', 409);
+    throw new RequestError('这个窗口尚未加载浏览功能，请重新加载 1.6.5 扩展。', 409);
   }
   if (mode === 'browse-news' && !slot.capabilities?.includes('news')) {
     throw new RequestError('请连接窗口并重新加载新版扩展。', 409);
@@ -694,7 +694,7 @@ function runTimer(slot, date) {
   }
   if (clock !== plan.start || plan.day === day) return;
   try {
-    if(slot.clientVersion!=='1.6.4') throw new Error('扩展版本不匹配');
+    if(slot.clientVersion!=='1.6.5') throw new Error('扩展版本不匹配');
     if (search && (getMode(id) !== 'off' || news.view(id).enabled || saved.browsing?.[id] ||
         post.config.enabled || !['off','paused'].includes(post.status) ||
         !['idle','done'].includes(status))) throw new Error('已有任务或需处理');
@@ -723,7 +723,7 @@ async function health() {
   for (const slot of getStatus().slots) {
     const issues = [];
     if (!slot.online) issues.push(slot.configured ? '离线' : '未绑定');
-    if (slot.online && slot.clientVersion !== '1.6.4') issues.push('请更新扩展并重新加载');
+    if (slot.online && slot.clientVersion !== '1.6.5') issues.push('请更新扩展并重新加载');
     if (slot.state.status === 'error') issues.push(slot.state.message);
     if (!slot.config.name && !slot.config.url && !slot.config.randomSearch) issues.push('未设搜索条件');
     const folder = slot.posting.config.folder;
@@ -770,7 +770,7 @@ function getStatus() {
       browseOnly: saved.browsing?.[slot.slot] === true,
       pending: slot.command?.expires > Date.now() ? slot.command.type : null
     })),
-    dashboardVersion: DASHBOARD_VERSION, update: updater.view(), expectedExtensionVersion: '1.6.4',
+    dashboardVersion: DASHBOARD_VERSION, update: updater.view(), expectedExtensionVersion: '1.6.5',
     sharedRegions: sharedRegions.view(),
     cpuLoad:cpuLoad(),licenseOffline:licenseGate.offline(),licenseExpires:licenseGate.expiry(), serverTime:Date.now(),
     pairingCode: saved.pairingCode,
