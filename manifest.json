@@ -1,50 +1,42 @@
 {
-  "version": "1.6.22",
-  "notes": "取消中控密码，打开直接进入；修复小窗口跳过，扩展需重载",
+  "version": "1.6.23",
+  "notes": "去掉皮肤商城，界面保持原样；扩展不用更新",
   "files": [
     {
       "path": "server.js",
-      "sha256": "4acb28063c444108a9574c32f8e8b6ac635ab672b86621b440d172858b7bc257"
+      "sha256": "efe40a0291746b7aed1f1479a9a2efcc62bf17eabfca0e365588ff8c632573fe"
     },
     {
-      "path": "dashboard-auth.js",
-      "sha256": "d59ac2b5415a5b5fcabc4ee0afacecec44bb695c6cfc2708a9f6a40c27265443"
+      "path": "shop.js",
+      "sha256": "ea612b1bc17e5b877ee280a0c7c38e94841fcb338b9b6530c77d26c65aae575b"
     },
     {
       "path": "updater.js",
-      "sha256": "78e81c9093d197f1803e59886ebc03b06291cd4b1f86616dab72df268f64b6e1"
+      "sha256": "8ce6523d34ede460b4e5581892de19f2905a066c1dfbb8eb97048c2146276cf5"
     },
     {
       "path": "weather.js",
-      "sha256": "69833dc8f6a2a2918105ad0bf403e272bf39689147c4a4fbd25845a51ec5647d"
-    },
-    {
-      "path": "dashboard/app.js",
-      "sha256": "9c582b57f181d8426e01a69c597d79da539ddc66eea3cc261830b7b5b425a59e"
+      "sha256": "b50c5c8d0423b91f3fa9840035b6b55a6cc6112ecf5b3f090e45a148fcd7d488"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "3c08b39951a01f3db2b248d670267c7a486fc6e0e8fcf94a46b198caa5d80cce"
+      "sha256": "b44364e45b5dc3a9b82f56a4ed3221ec94a06bc8f21d4e1eea2871206b49c899"
     },
     {
-      "path": "dashboard/login.html",
-      "sha256": "69163ef075508e74c5b7ceed1c98493b379defb176ec7ee86eb9dd1d8de2bfc7"
+      "path": "dashboard/app.js",
+      "sha256": "1f161d1de83d3a43c45cd7726d9ef7986749a45f9a54b9461eb6413dcfefa1f0"
     },
     {
-      "path": "dashboard/login.css",
-      "sha256": "3bdbb2dd9d37093d7e75db0708a9e923050c3b2056e6819ecdca4811c32c708f"
+      "path": "dashboard/skins.js",
+      "sha256": "8ce21bcafb200935852039f3d158de162e3ae928a9596eda80f340bc70d75e70"
     },
     {
-      "path": "extension/background.js",
-      "sha256": "08124c3a9c1f8e0648f3f565f44039ab480be633d914dda3553fab2520e2bb26"
+      "path": "dashboard/studio.js",
+      "sha256": "8dc44c0aa39b10da322526b47da128fb86658517b41a6f2ba4125eebc4b38c12"
     },
     {
-      "path": "extension/browse-controller.js",
-      "sha256": "c9614bef7bc53280c4236a99baa2ef79e8a8b5a82e2dd26a220b25ea2d9b5663"
-    },
-    {
-      "path": "extension/manifest.json",
-      "sha256": "d69f46d9c8b063bfa9d5f221bce98a1f14509b9a43d8a5b1376419712b789e2a"
+      "path": "dashboard/effects.js",
+      "sha256": "2e70811f398e9b23ac7343783f00da612fa857e528182b58780156b6a69b7df9"
     }
   ]
 }

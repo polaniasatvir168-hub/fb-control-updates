@@ -9,7 +9,7 @@ const { spawn } = require('node:child_process');
 const { createPosting } = require('./posting');
 const { MODES, MODE_NAMES, isMode, inferMode, normalizeTimerMode, browsingFlag, newsMode } = require('./modes');
 const { createUpdater } = require('./updater');
-const DASHBOARD_VERSION = '1.6.22';
+const DASHBOARD_VERSION = '1.6.23';
 const weather = require('./weather').createWeather();
 
 const port = Number(process.env.FB_CONTROL_PORT || 8765);
@@ -19,7 +19,6 @@ const dataDir = process.env.FB_CONTROL_DATA_DIR || path.join(
   process.env.LOCALAPPDATA || os.homedir(), 'FB-Control'
 );
 const licenseGate = require('./license')(dataDir);
-const shop=require('./shop')(dataDir);
 const dataFile = path.join(dataDir, 'state.json');
 const defaults = {
   name: '', city: '', cityId: '', url: '', maxDays: 180, maxCount: 50,
@@ -939,7 +938,6 @@ async function route(req, res) {
     }
   }
   if (await licenseGate(req,res,pathname)) return;
-  if(pathname==='/api/skins'||pathname.startsWith('/api/skins/'))return shop(req,res,pathname,reply);
   if (req.method === 'GET' && Object.hasOwn(staticFiles, pathname)) {
     const [file, mime] = staticFiles[pathname];
     res.setHeader('Content-Type', mime);

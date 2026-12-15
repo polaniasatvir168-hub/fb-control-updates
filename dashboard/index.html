@@ -6,14 +6,14 @@
   <title>FB 窗口中控</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
-<link rel="stylesheet" href="/skins.css"><script defer src="/studio.js"></script><script defer src="/anchors.js"></script><script defer src="/effects.js"></script><script defer src="/skins.js"></script></head>
+<link rel="stylesheet" href="/skins.css"><script defer src="/anchors.js"></script><script defer src="/effects.js"></script><script defer src="/skins.js"></script></head>
 <body><canvas id="fxCanvas" aria-hidden="true" hidden></canvas>
   <header class="app-header">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      <h1>FB 窗口中控 1.6.22</h1>
+      <h1>FB 窗口中控 1.6.23</h1>
     </div>
-    <div class="header-tools"><a href="/license" target="_blank" rel="noopener" id="license-clock">正在检查授权</a><button class="button compact" id="dress">皮肤中心</button><select id="palette" aria-label="界面配色"><option value="iris">紫罗兰</option><option value="mint">薄荷海岸</option><option value="rose">落日珊瑚</option><option value="ocean">深海蓝</option><option value="amber">黑金琥珀</option><option value="forest">松林绿</option><option value="sakura">樱花粉</option><option value="slate">月光银灰</option></select><button class="button compact" id="theme">浅色模式</button><button class="button compact" id="health">一键体检</button><button class="button compact" id="check-update">检查更新</button><button class="button compact" id="plans">定时任务</button>
+    <div class="header-tools"><a href="/license" target="_blank" rel="noopener" id="license-clock">正在检查授权</a><select id="palette" aria-label="界面配色"><option value="iris">紫罗兰</option><option value="mint">薄荷海岸</option><option value="rose">落日珊瑚</option><option value="ocean">深海蓝</option><option value="amber">黑金琥珀</option><option value="forest">松林绿</option><option value="sakura">樱花粉</option><option value="slate">月光银灰</option></select><button class="button compact" id="theme">浅色模式</button><button class="button compact" id="health">一键体检</button><button class="button compact" id="check-update">检查更新</button><button class="button compact" id="plans">定时任务</button>
       <div class="connection" id="connection" role="status"><span class="dot"></span>连接中控服务…</div>
       <button type="button" class="button compact" id="reload-dashboard">刷新中控页面</button>
       <button type="button" class="button compact" id="unbind-all" disabled>解除所有绑定</button>
@@ -301,9 +301,9 @@
       <form method="dialog"><button class="button">关闭</button></form>
     </div>
   </dialog>
-<dialog id="diagnosis" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>窗口体检 · 中控 1.6.22 / 扩展 1.6.12</h2><p>版本不一致时，请在相应浏览器的扩展管理页重新加载新版连接器。</p><table><thead><tr><th>窗口</th><th>扩展</th><th>检查结果</th><th>图片目录</th></tr></thead><tbody></tbody></table></dialog>
+<dialog id="diagnosis" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>窗口体检 · 中控 1.6.23 / 扩展 1.6.12</h2><p>版本不一致时，请在相应浏览器的扩展管理页重新加载新版连接器。</p><table><thead><tr><th>窗口</th><th>扩展</th><th>检查结果</th><th>图片目录</th></tr></thead><tbody></tbody></table></dialog>
 <dialog id="update-dialog" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>中控更新</h2>
-<p>当前版本：<strong id="update-current">1.6.22</strong>。更新文件放在公开 GitHub 仓库，点「检查更新」后如有新版，再点「立即更新」，中控会自动下载、校验、备份旧文件并重启。扩展文件会随中控更新自动同步到 extension 文件夹，更新后请在每个窗口 chrome://extensions 点重载。</p>
+<p>当前版本：<strong id="update-current">1.6.23</strong>。更新文件放在公开 GitHub 仓库，点「检查更新」后如有新版，再点「立即更新」，中控会自动下载、校验、备份旧文件并重启。扩展文件会随中控更新自动同步到 extension 文件夹，更新后请在每个窗口 chrome://extensions 点重载。</p>
 <label>更新源地址（manifest.json 的 raw 链接）<input id="update-source" type="url" spellcheck="false" placeholder="https://raw.githubusercontent.com/用户名/仓库/main/manifest.json"></label>
 <div class="post-resolve"><button type="button" class="button compact" id="update-save-source">保存地址</button><button type="button" class="button compact" id="update-check">检查更新</button><button type="button" class="button compact" id="update-apply" hidden>立即更新</button></div>
 <p id="update-status" role="status"></p></dialog>
@@ -312,18 +312,6 @@
 <label>应用到 <select id="target"></select></label>
 <label>任务 <select id="mode"><option value="off">关闭计划</option><option value="search">搜索</option><option value="browse-post">浏览＋发帖</option><option value="browse-news">浏览＋转发</option><option value="browse-only">仅浏览</option><option value="search-news">搜索＋转发</option></select></label>
 <label>开始 <input id="from-time" type="time"></label><label>结束 <input id="to-time" type="time"></label>
-<p id="plan-result" role="status"></p><button class="button primary" id="save-plan">保存计划</button></dialog><dialog id="dresser" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>皮肤商城</h2>
-<div id="shopTabs"><button>精选</button><button>内置</button><button>已下载</button><button>收藏</button><button>在线</button><button>导入 ZIP</button><button>制作皮肤</button></div>
-<div id="remote" hidden><p>填入公开仓库的原始目录链接。联网检查只在打开在线页或点击检查时进行。</p><input id="originStore" placeholder="https://raw.githubusercontent.com/用户名/仓库/main/index.json"><button id="refreshStore" class="button">检查更新</button></div>
-<input hidden type="file" accept=".zip" id="zipPack"><div id="shopFilters"><select id="hdFilter" aria-label="精选画质"><option value="hd">高清 1774 × 887</option><option value="classic">经典精选</option><option value="all">全部精选</option></select><input id="skinSearch" placeholder="搜索皮肤名称"><select id="skinCategory" aria-label="分类"></select></div>
-<p id="shopMsg" role="status"></p><div id="trySkin" hidden><strong></strong><button class="button" id="keepSkin">安装并使用</button><button id="undoSkin" class="button">取消预览</button></div><section hidden id="studio">
-<div><label>皮肤名称<input id="designName" maxlength="30" placeholder="默认用图片名"></label>
-<label>背景图片<input type="file" accept="image/png,image/jpeg,image/webp" id="designCover"></label>
-<label>按钮图片（选填）<input type="file" accept="image/png,image/jpeg,image/webp" id="designButton"></label>
-<label>基础风格<select id="designStyle"></select></label>
-<p>背景生成 1774 × 887，按比例居中裁切。建议使用不小于该尺寸的横图，小图放大不会增加细节。按钮自动适配，建议使用中间留空的深色长条图片。留空时使用所选风格的按钮。</p>
-<button id="designSave" class="button">生成预览</button> <button id="designExport" class="button">导出 ZIP</button></div>
-<div><canvas width="1774" height="887" id="coverCanvas"></canvas><canvas width="484" height="181" id="buttonCanvas"></canvas></div></section>
-<div id="catalog"></div><div id="pager" hidden><button id="prevSet">上一页</button><span></span><button id="nextSet">下一页</button></div><footer><button id="plain" class="button">恢复原版</button><button id="shuffle" class="button">随机换肤</button><div class="fxControls"><label>动态效果 <select id="fxMode"><option value="0">静态</option><option value="1" selected>节能</option><option value="2">均衡</option><option value="3">极致</option></select></label><label title="CPU 达到 85% 暂停，连续三次不超过 65% 恢复"><input type="checkbox" id="fxGuard" checked> 高负载保护</label><output id="fxStatus"></output></div><button id="nativeView" class="button">原图 100%</button><output id="resolution"></output><label>背景显示<select id="wallFit"><option value="native">原图大小（不放大）</option><option value="fit">完整显示</option><option value="cover">铺满裁切</option></select></label><label>背景缩放<input id="wallZoom" type="range" min="40" max="140" step="5"><output id="zoomVal"></output></label><label>面板不透明度<input id="panelAlpha" type="range" min="35" max="95" step="5"></label><label>背景浓度<input id="strength" type="range" min="0" max="100" step="10"></label></footer></dialog></body>
+<p id="plan-result" role="status"></p><button class="button primary" id="save-plan">保存计划</button></dialog></body>
 </html>
 

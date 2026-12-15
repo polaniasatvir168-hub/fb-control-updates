@@ -1,6 +1,6 @@
 'use strict';
 
-// Weather (v1.6.15, unchanged in v1.6.22): Munich beside the Germany clock, plus an expandable
+// Weather (v1.6.15, unchanged in v1.6.23): Munich beside the Germany clock, plus an expandable
 // panel with every European country (capital) and every Chinese province
 // (provincial capital). Free Open-Meteo API (no key), one multi-location
 // request; the console server proxies and caches for 30 minutes so
