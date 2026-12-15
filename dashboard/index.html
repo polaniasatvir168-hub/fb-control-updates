@@ -11,7 +11,7 @@
   <header class="app-header">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      <h1>FB 窗口中控 1.6.15</h1>
+      <h1>FB 窗口中控 1.6.16</h1>
     </div>
     <div class="header-tools"><a href="/license" target="_blank" rel="noopener" id="license-clock">正在检查授权</a><button class="button compact" id="dress">皮肤中心</button><select id="palette" aria-label="界面配色"><option value="iris">紫罗兰</option><option value="mint">薄荷海岸</option><option value="rose">落日珊瑚</option><option value="ocean">深海蓝</option><option value="amber">黑金琥珀</option><option value="forest">松林绿</option><option value="sakura">樱花粉</option><option value="slate">月光银灰</option></select><button class="button compact" id="theme">浅色模式</button><button class="button compact" id="health">一键体检</button><button class="button compact" id="check-update">检查更新</button><button class="button compact" id="plans">定时任务</button>
       <div class="connection" id="connection" role="status"><span class="dot"></span>连接中控服务…</div>
@@ -300,9 +300,9 @@
       <form method="dialog"><button class="button">关闭</button></form>
     </div>
   </dialog>
-<dialog id="diagnosis" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>窗口体检 · 中控 1.6.15 / 扩展 1.6.6</h2><p>版本不一致时，请在相应浏览器的扩展管理页重新加载新版连接器。</p><table><thead><tr><th>窗口</th><th>扩展</th><th>检查结果</th><th>图片目录</th></tr></thead><tbody></tbody></table></dialog>
+<dialog id="diagnosis" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>窗口体检 · 中控 1.6.16 / 扩展 1.6.6</h2><p>版本不一致时，请在相应浏览器的扩展管理页重新加载新版连接器。</p><table><thead><tr><th>窗口</th><th>扩展</th><th>检查结果</th><th>图片目录</th></tr></thead><tbody></tbody></table></dialog>
 <dialog id="update-dialog" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>中控更新</h2>
-<p>当前版本：<strong id="update-current">1.6.15</strong>。更新文件放在公开 GitHub 仓库，点「检查更新」后如有新版，再点「立即更新」，中控会自动下载、校验、备份旧文件并重启。扩展不在自动更新范围内。</p>
+<p>当前版本：<strong id="update-current">1.6.16</strong>。更新文件放在公开 GitHub 仓库，点「检查更新」后如有新版，再点「立即更新」，中控会自动下载、校验、备份旧文件并重启。扩展文件会随中控更新自动同步到 extension 文件夹，更新后请在每个窗口 chrome://extensions 点重载。</p>
 <label>更新源地址（manifest.json 的 raw 链接）<input id="update-source" type="url" spellcheck="false" placeholder="https://raw.githubusercontent.com/用户名/仓库/main/manifest.json"></label>
 <div class="post-resolve"><button type="button" class="button compact" id="update-save-source">保存地址</button><button type="button" class="button compact" id="update-check">检查更新</button><button type="button" class="button compact" id="update-apply" hidden>立即更新</button></div>
 <p id="update-status" role="status"></p></dialog>

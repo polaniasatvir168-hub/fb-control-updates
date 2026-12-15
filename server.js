@@ -10,7 +10,7 @@ const { createPosting } = require('./posting');
 const { MODES, MODE_NAMES, isMode, inferMode, normalizeTimerMode, browsingFlag, newsMode } = require('./modes');
 const dashboardAuth = require('./dashboard-auth')();
 const { createUpdater } = require('./updater');
-const DASHBOARD_VERSION = '1.6.15';
+const DASHBOARD_VERSION = '1.6.16';
 const weather = require('./weather').createWeather();
 
 const port = Number(process.env.FB_CONTROL_PORT || 8765);

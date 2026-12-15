@@ -1,30 +1,26 @@
 {
-  "version": "1.6.15",
-  "notes": "天气改版：慕尼黑+欧洲各国+中国各省份，时钟不变",
+  "version": "1.6.16",
+  "notes": "扩展同步更新：以后扩展文件随中控更新自动下载，只需重载",
   "files": [
     {
       "path": "server.js",
-      "sha256": "0cc3dd0ec229802e630afc081520edfc0f9e794f823bea46b65ee0ca68d33aa6"
-    },
-    {
-      "path": "weather.js",
-      "sha256": "4c199ebfda4edde6f1d942773849592c02ad6b1bc9b15aa416c85f1557d996c7"
+      "sha256": "2e47889339158cd61212f2b268fd05b3879052d81e30af16a8e164753f602d33"
     },
     {
       "path": "updater.js",
-      "sha256": "fb6fc07891ad782685c9be150acc27bc83df414013a8953603db481303989107"
+      "sha256": "a14eecc52eadd51e868a67478a2c775a147bf8d340bd3afbc4f301e668cad8db"
+    },
+    {
+      "path": "weather.js",
+      "sha256": "decedf682951c77196221b67a045d67bca216ab588376f44345d9c17c68170da"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "9ae788d67900df2b9388f7ec1ad21c14ce654ad80dd701332e0d7fbb3959aea3"
+      "sha256": "cced3ad538705bfff0cab81e30ce677dbe721ba12670d6612ceeed80b3354657"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "13cc50263d1537e724567c8696b06fec2cd7de8d2cf7374328f452e6972f6281"
-    },
-    {
-      "path": "dashboard/styles.css",
-      "sha256": "39cd752f369105411f20d3f5c8dd8212608838daefe4e18fcb82cfb20e69db5d"
+      "sha256": "4c4f015d59806217a5783a25c2a78526b52b5935e3a6473fa4568cee3326ee5a"
     }
   ]
 }

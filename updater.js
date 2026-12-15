@@ -1,6 +1,6 @@
 'use strict';
 
-// In-console auto update (v1.6.15). Update files live in a public GitHub repo;
+// In-console auto update (v1.6.16). Update files live in a public GitHub repo;
 // the console fetches a manifest.json from raw.githubusercontent.com, downloads
 // the listed files, verifies every SHA256, backs up overwritten files under
 // <dataDir>/update-backup/<timestamp>/, then writes and restarts.
@@ -8,9 +8,10 @@
 // Safety policy:
 // - Only https://raw.githubusercontent.com/ sources (same style as shop.js).
 // - Path whitelist: no .., no absolute/drive paths, no dotfiles; *.pem,
-//   license.js, license-url.txt and data files are refused; the extension/
-//   directory is refused entirely (extension updates stay manual so the user
-//   is never surprised by a reload requirement).
+//   license.js, license-url.txt, data files and executable types (.exe/.cmd/
+//   .bat/.ps1/...) are refused. Since v1.6.16 extension/ files are allowed so
+//   extension files sync with console updates; Chrome still requires a manual
+//   reload per window before the new extension code runs.
 // - Nothing is written until every file downloaded and hash-verified; any
 //   failure during write rolls back from the backup.
 
@@ -67,9 +68,6 @@ function validatePath(p) {
     }
   }
   const base = segments[segments.length - 1].toLowerCase();
-  if (segments[0].toLowerCase() === 'extension') {
-    throw new Error('自动更新不更新 extension 目录，扩展更新请手动处理。');
-  }
   if (base.endsWith('.pem') || DENIED_BASENAMES.has(base)) {
     throw new Error(`拒绝更新受保护文件：${p}`);
   }
@@ -103,7 +101,8 @@ function parseManifest(text, manifestUrl) {
   return {
     version: data.version,
     notes: typeof data.notes === 'string' ? data.notes.slice(0, 2000) : '',
-    files
+    files,
+    extensionFileCount: files.filter(f => f.path.toLowerCase().startsWith('extension/')).length
   };
 }
 
@@ -157,6 +156,7 @@ function createUpdater({ appDir, dataDir, currentVersion, fetchImpl, getSource, 
       version: manifest.version,
       notes: manifest.notes,
       fileCount: manifest.files.length,
+      extensionFileCount: manifest.extensionFileCount,
       updateAvailable: newer,
       checkedAt: Date.now()
     };
@@ -218,8 +218,11 @@ function createUpdater({ appDir, dataDir, currentVersion, fetchImpl, getSource, 
       lastCheck = null;
       const result = {
         ...view(), updated: true, version: manifest.version,
-        fileCount: downloads.length, backupDir,
-        message: `已更新到 ${manifest.version}，中控将自动重启。`
+        fileCount: downloads.length, extensionFileCount: manifest.extensionFileCount, backupDir,
+        message: `已更新到 ${manifest.version}，中控将自动重启。` +
+          (manifest.extensionFileCount
+            ? '扩展文件已同步到 extension 文件夹，请在每个窗口 chrome://extensions 点重载。'
+            : '')
       };
       if (restart) setTimeout(() => restart(), 600);
       return result;

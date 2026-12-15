@@ -507,7 +507,7 @@ function updateCard({ info, nodes }, [activity, activityLabel]) {
     ? `地区排除 ${count(state.regionSkipped)} · 历史重复 ${count(state.duplicates)} · 无更新时间 ${count(state.missingUpdate)} · 日期读取失败 ${count(state.readFailed)}` : '';
   const reviewAge = review && state.attentionAt
     ? '待审核 ' + Math.max(0, Math.floor((Date.now() - state.attentionAt) / 60000)) + ' 分钟' : '';
-  const version = online ? (info.clientVersion ? '扩展 ' + info.clientVersion + (info.clientVersion==='1.6.6'?'':' · 请更新至 1.6.6') : '扩展版本未知，请重新加载连接器') : '';
+  const version = online ? (info.clientVersion ? '扩展 ' + info.clientVersion + (info.clientVersion==='1.6.6'?'':' · ⚠️ 扩展需重载/更新：请先在中控检查更新，再到 chrome://extensions 点重载（目标 1.6.6）') : '⚠️ 扩展版本未知，请到 chrome://extensions 重新加载连接器') : '';
   nodes.message.textContent = [info.news?.enabled&&newsText(info.news),version, info.browseOnly && online && !info.capabilities?.includes('browseOnly') ? '当前扩展未支持仅浏览，请更新并重新加载' : message, scanStats, reviewAge].filter(Boolean).join(' · ');
   const log = nodes.element.querySelector('.region-log');
   const entries = state?.regionLog || [];
@@ -640,7 +640,7 @@ function showLicense(){
 }
 setInterval(showLicense,500);
 
-// World clocks (v1.6.13, unchanged in v1.6.15): Beijing / Germany / UK / Australia (Sydney) / US (New York).
+// World clocks (v1.6.13, unchanged in v1.6.16): Beijing / Germany / UK / Australia (Sydney) / US (New York).
 // Uses the same serverTime-derived clockOffset as the license countdown.
 const worldClocks=[...document.querySelectorAll('#world-clocks .world-clock')].map(node=>({
   time:node.querySelector('time'),date:node.querySelector('small'),
@@ -655,7 +655,7 @@ function showWorldClocks(){
  }
 }
 showWorldClocks();setInterval(showWorldClocks,1000);
-// Weather (v1.6.15): Munich beside the Germany clock plus an expandable
+// Weather (v1.6.15, unchanged in v1.6.16): Munich beside the Germany clock plus an expandable
 // Europe / China-provinces panel below the clock strip. Local /api/weather
 // proxy, refreshed every 30 minutes; failures stay silent.
 const wxPanel=document.querySelector('#wx-panel'),wxToggle=document.querySelector('#wx-toggle');
@@ -1251,7 +1251,7 @@ function renderUpdate(view){
  if(document.activeElement!==$('#update-source'))$('#update-source').value=updateState.source||'';
  const status=$('#update-status');
  if(updateState.updateAvailable){
-   status.textContent='发现新版本 '+updateState.version+'（'+updateState.fileCount+' 个文件）'+(updateState.notes?'：'+updateState.notes:'');
+   status.textContent='发现新版本 '+updateState.version+'（'+updateState.fileCount+' 个文件）'+(updateState.notes?'：'+updateState.notes:'')+(updateState.extensionFileCount?' 本次含扩展文件，更新后请在每个窗口 chrome://extensions 点重载。':'');
    $('#update-apply').hidden=false;
  }else if(updateState.version){
    status.textContent='已是最新版本（最新 '+updateState.version+'）。';
