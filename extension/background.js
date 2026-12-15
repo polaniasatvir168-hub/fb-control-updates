@@ -160,40 +160,59 @@ function currentOptions(binding) {
   };
 }
 
+// Best-effort window restore (v1.6.22): collapse() must never throw.
+// Restoring the tile/view size is cosmetic; if it fails (tile smaller than
+// 360x240 on a small screen / high scaling / many rows+columns, no display
+// info, windows.update rejected) the task must still advance — skip keeps
+// searching, cooldown returns to search, stop/unbind still finish. Returns
+// false only when a requested tile restore could not be applied, so callers
+// can append a gentle note without replacing the main status message. The
+// explicit 'tile' command does NOT use collapse() and still reports errors.
 async function collapse(binding, restoreTile = false) {
   const { data } = binding;
   if (data.view || ['manualReview', 'manualCooldown', 'cooldown'].includes(data.task?.phase)) {
     await execute(binding, profilePage, 'clearBar').catch(() => {});
   }
   if (restoreTile) {
-    const displays = await chrome.system.display.getInfo();
-    const display = displays.find(item => item.isPrimary) || displays[0];
-    const index = data.tileIndex ?? ((Number(data.slot) - 1) % 9);
-    const bounds = tileBounds(display.workArea, index, data.grid);
-    await chrome.windows.update(data.windowId, { state: 'normal' });
-    await chrome.windows.update(data.windowId, bounds);
-    data.view = null;
-    return;
-  }
-  if (!data.view) return;
-  const { windowId, view } = data;
-  const win = await chrome.windows.get(windowId).catch(() => null);
-  if (win) {
-    if (view.bounds.state === 'normal') {
-      await chrome.windows.update(windowId, { state: 'normal' }).catch(() => {});
-      const { left, top, width, height } = view.bounds;
-      await chrome.windows.update(windowId, { left, top, width, height }).catch(() => {});
-      if (view.returnWindowId === undefined) {
-        await chrome.windows.update(windowId, { state: 'minimized' }).catch(() => {});
-      }
-    } else {
-      await chrome.windows.update(windowId, { state: 'minimized' }).catch(() => {});
+    try {
+      const displays = await chrome.system.display.getInfo();
+      const display = displays.find(item => item.isPrimary) || displays[0];
+      if (!display?.workArea) throw new Error('无法读取屏幕可用区域。');
+      const index = data.tileIndex ?? ((Number(data.slot) - 1) % 9);
+      const bounds = tileBounds(display.workArea, index, data.grid);
+      await chrome.windows.update(data.windowId, { state: 'normal' });
+      await chrome.windows.update(data.windowId, bounds);
+      data.view = null;
+      return true;
+    } catch {
+      data.view = null;
+      return false;
     }
   }
-  if (view.returnWindowId !== undefined && view.returnWindowId !== windowId) {
-    await chrome.windows.update(view.returnWindowId, { focused: true }).catch(() => {});
+  if (!data.view) return true;
+  const { windowId, view } = data;
+  try {
+    const win = await chrome.windows.get(windowId).catch(() => null);
+    if (win) {
+      if (view.bounds.state === 'normal') {
+        await chrome.windows.update(windowId, { state: 'normal' }).catch(() => {});
+        const { left, top, width, height } = view.bounds;
+        await chrome.windows.update(windowId, { left, top, width, height }).catch(() => {});
+        if (view.returnWindowId === undefined) {
+          await chrome.windows.update(windowId, { state: 'minimized' }).catch(() => {});
+        }
+      } else {
+        await chrome.windows.update(windowId, { state: 'minimized' }).catch(() => {});
+      }
+    }
+    if (view.returnWindowId !== undefined && view.returnWindowId !== windowId) {
+      await chrome.windows.update(view.returnWindowId, { focused: true }).catch(() => {});
+    }
+  } catch {
+    // Keep the current window size; clearing view below is what matters.
   }
   data.view = null;
+  return true;
 }
 
 async function viewWindow(binding) {
@@ -284,10 +303,11 @@ async function decide(binding, action, expectedUrl, key) {
   if (key && task.reviewKey !== key) throw new Error('审核对象已变化，请重新打开审核栏。');
 
   if (action === 'skip') {
-    await collapse(binding, true);
+    const restored = await collapse(binding, true);
     task.finishOutcome = 'return';
     task.phase = task.counted ? 'return' : 'finish';
-    setState(binding, 'running', '已跳过当前用户，继续查找。');
+    setState(binding, 'running', '已跳过当前用户，继续查找。' +
+      (restored === false ? '（窗口太小，未恢复排列大小）' : ''));
     return;
   }
   if (task.phase === 'manualReview') throw new Error('请在 Facebook 主页点击原生的「添加好友」。');
@@ -974,10 +994,11 @@ async function showCountdown(binding, remaining) {
 
 async function finishCooldown(binding) {
   const { task } = binding.data;
-  await collapse(binding, task.phase === 'manualCooldown');
+  const restored = await collapse(binding, task.phase === 'manualCooldown');
   task.phase = 'return';
   task.nextAt = 0;
-  setState(binding, 'running', '等待结束，正在返回搜索结果。');
+  setState(binding, 'running', '等待结束，正在返回搜索结果。' +
+    (restored === false ? '（窗口太小，未恢复排列大小）' : ''));
 }
 
 const stages = {
@@ -1179,7 +1200,7 @@ async function refresh(binding) {
     if (binding.browseOnly && !data.post) {
       data.browseSince ||= now();
       try { await driveBrowse(binding, save); }
-      catch (error) { data.state.message = '仅浏览 v1.6.11 · ' + error.message; }
+      catch (error) { data.state.message = '仅浏览 v1.6.12 · ' + error.message; }
       await save(binding);
       return;
     }

@@ -1,46 +1,50 @@
 {
-  "version": "1.6.21",
-  "notes": "修复取不到头像地址，扩展需重载",
+  "version": "1.6.22",
+  "notes": "取消中控密码，打开直接进入；修复小窗口跳过，扩展需重载",
   "files": [
     {
       "path": "server.js",
-      "sha256": "1fb690fcac1bab9d76beb61388891137f37da6da47f3cb00d41a82fb4c66df19"
+      "sha256": "4acb28063c444108a9574c32f8e8b6ac635ab672b86621b440d172858b7bc257"
+    },
+    {
+      "path": "dashboard-auth.js",
+      "sha256": "d59ac2b5415a5b5fcabc4ee0afacecec44bb695c6cfc2708a9f6a40c27265443"
     },
     {
       "path": "updater.js",
-      "sha256": "0141766ce898138385e94ad2e55484fe4da2292cef1760739fccc19a5754a779"
+      "sha256": "78e81c9093d197f1803e59886ebc03b06291cd4b1f86616dab72df268f64b6e1"
     },
     {
       "path": "weather.js",
-      "sha256": "c7bfcf0e752215cafd406603771ca25c8a0cea4d7540dbc3640aecffdb20c81e"
-    },
-    {
-      "path": "dashboard/index.html",
-      "sha256": "a7f21e08bb5cc7a820043bfb7c497b5cdad72ba2bc112eb32af21540e175f623"
+      "sha256": "69833dc8f6a2a2918105ad0bf403e272bf39689147c4a4fbd25845a51ec5647d"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "749b15ab3a8c0e2153bb835bc3f48c2df7034a1e15261a0c33f34222ecf301b7"
+      "sha256": "9c582b57f181d8426e01a69c597d79da539ddc66eea3cc261830b7b5b425a59e"
+    },
+    {
+      "path": "dashboard/index.html",
+      "sha256": "3c08b39951a01f3db2b248d670267c7a486fc6e0e8fcf94a46b198caa5d80cce"
+    },
+    {
+      "path": "dashboard/login.html",
+      "sha256": "69163ef075508e74c5b7ceed1c98493b379defb176ec7ee86eb9dd1d8de2bfc7"
+    },
+    {
+      "path": "dashboard/login.css",
+      "sha256": "3bdbb2dd9d37093d7e75db0708a9e923050c3b2056e6819ecdca4811c32c708f"
     },
     {
       "path": "extension/background.js",
-      "sha256": "1d998f7a81d3ffebfd9c581e6dabba0645ad44dc6a9336a5caa6becb5cdd8180"
+      "sha256": "08124c3a9c1f8e0648f3f565f44039ab480be633d914dda3553fab2520e2bb26"
     },
     {
       "path": "extension/browse-controller.js",
-      "sha256": "19de3507875a0c317b93478202312549de81cc04ed313bce6dffc14d57b71ed1"
-    },
-    {
-      "path": "extension/page.js",
-      "sha256": "9880557b0dd0e39886f09eb15d9d24404ae67a9024aee87d0ca56fbf2bfc842f"
+      "sha256": "c9614bef7bc53280c4236a99baa2ef79e8a8b5a82e2dd26a220b25ea2d9b5663"
     },
     {
       "path": "extension/manifest.json",
-      "sha256": "8dcec64b9fd777c3052fb17a479084f4c055ef887415b18eb933e95e087284e2"
-    },
-    {
-      "path": "extension/avatar-filter.js",
-      "sha256": "96e5da69ec6aeeb1dd694853eff99a05297cece10a01488acd9de7d51567c530"
+      "sha256": "d69f46d9c8b063bfa9d5f221bce98a1f14509b9a43d8a5b1376419712b789e2a"
     }
   ]
 }
