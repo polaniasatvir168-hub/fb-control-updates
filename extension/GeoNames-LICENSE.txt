@@ -1,0 +1,1 @@
+Place-name index derived from GeoNames (https://www.geonames.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Source: https://download.geonames.org/export/dump/ . Selected populated places and administrative divisions, normalized aliases, filtered cross-country names using cities500.

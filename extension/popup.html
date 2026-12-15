@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>绑定 FB 中控窗口</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <h1>绑定中控窗口</h1>
+    <p>在每个浏览器窗口分别进行绑定。</p>
+    <form id="bind">
+      <label for="slot">窗口编号</label>
+      <select id="slot" required></select>
+      <label for="password">中控配对码</label>
+      <input id="password" type="password" autocomplete="off" maxlength="128" required>
+      <button id="connect">绑定当前窗口</button>
+    </form>
+    <button id="disconnect" type="button" hidden>解除绑定</button>
+    <p id="status" role="status"></p>
+    <a href="http://127.0.0.1:8765/" target="_blank" rel="noreferrer">打开本地中控 ↗</a>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,1133 @@
+import { driveNews } from './news.js';
+import { restoreScale } from './compact-scale.js';
+import { profilePage, searchPage } from './page.js';
+import { blockedLocation } from './region-filter.js';
+import { tileBounds } from './window-layout.js';
+import { facebookUrl, parseUpdateDays, peopleSearch, profileKey } from './profile-data.js';
+import { capturePostingNavigation, drivePosting, restoreFrozenSearch } from './posting-controller.js';
+import { driveBrowse } from './browse-controller.js';
+import { currentWorkTab } from './work-tab.js';
+
+const base = 'http://127.0.0.1:8765';
+const prefix = 'fb-control-window:';
+const bindings = new Map();
+const emptyState = () => ({ status: 'idle', message: '已连接，等待开始。', checked: 0, hits: 0, current: null });
+const partition = binding => ({ slot: binding.data.slot, password: binding.data.password, clientId: binding.data.clientId });
+const tabsFor = binding => chrome.tabs.get(binding.data.task.tabId);
+const now = () => Date.now();
+
+async function save(binding) {
+  await chrome.storage.session.set({ [prefix + binding.data.windowId]: binding.data });
+}
+
+async function api(binding, path, payload = {}, imageMime = null) {
+  let reply;
+  try {
+    reply = await fetch(`${base}/api/${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...partition(binding), ...payload }),
+      signal: AbortSignal.timeout(5000)
+    });
+  } catch {
+    throw new Error('无法连接本地中控，请确认中控已启动。');
+  }
+  if (reply.ok && imageMime) {
+    if (reply.headers.get('Content-Type')?.split(';')[0].trim() !== imageMime) {
+      throw new Error('照片格式与已安排的发帖任务不一致。');
+    }
+    const bytes = new Uint8Array(await reply.arrayBuffer());
+    if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new Error('照片文件大小超出可处理范围。');
+    let binary = '';
+    for (let start = 0; start < bytes.length; start += 16384) {
+      binary += String.fromCharCode(...bytes.subarray(start, start + 16384));
+    }
+    return btoa(binary);
+  }
+  const result = await reply.json();
+  if (!reply.ok) {
+    const error = new Error(result.error || result.message || '本地中控拒绝了请求。');
+    error.httpStatus = reply.status;
+    throw error;
+  }
+  return result;
+}
+
+function logRegion(state, name, source, raw, blocked) {
+  const entry = { name, source, raw, result: !raw ? '未读到地区' : blocked ? '命中黑名单' : '未命中', at: now() };
+  const entries = state.regionLog || [];
+  if (entries.some(item => item.name === name && item.source === source && item.raw === raw && item.result === entry.result)) return;
+  state.regionLog = [entry, ...entries].slice(0, 12);
+}
+
+function setState(binding, status, message) {
+  const state = binding.data.state;
+  if (['hit', 'review'].includes(status)) state.attentionAt ||= now();
+  else state.attentionAt = null;
+  if (status !== 'review') delete state.manualReview;
+  Object.assign(state, { status, message });
+}
+
+function exclusive(binding, action) {
+  const operation = binding.tail.then(action);
+  binding.tail = operation.catch(() => {});
+  return operation;
+}
+
+function runtime(data) {
+  return { data, online: false, pending: false, tail: Promise.resolve() };
+}
+
+function isSearch(value, task) {
+  const actual = facebookUrl(value);
+  const expected = facebookUrl(task.searchUrl);
+  return Boolean(actual && expected && /^\/search\/people\/?$/.test(actual.pathname) &&
+    actual.searchParams.get('q') === expected.searchParams.get('q') &&
+    actual.searchParams.get('filters') === expected.searchParams.get('filters'));
+}
+
+async function execute(binding, func, ...args) {
+  const tab = await tabsFor(binding);
+  if (tab.windowId !== binding.data.windowId || !facebookUrl(tab.url)) {
+    throw new Error('任务标签页已移出绑定窗口，或已经离开 Facebook。');
+  }
+  const [entry] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func, args });
+  return entry?.result;
+}
+
+function currentOptions(binding) {
+  const { state, task, slot } = binding.data;
+  return {
+    url: task?.actualUrl,
+    name: state.current?.name || '',
+    resultName: task?.resultName || '',
+    slot,
+    key: task?.reviewKey,
+    canAdd: Number.isFinite(state.current?.days) && task?.phase !== 'manualReview',
+    watchManualAdd: task?.phase === 'manualReview'
+  };
+}
+
+async function collapse(binding, restoreTile = false) {
+  const { data } = binding;
+  if (data.view || ['manualReview', 'manualCooldown', 'cooldown'].includes(data.task?.phase)) {
+    await execute(binding, profilePage, 'clearBar').catch(() => {});
+  }
+  if (restoreTile) {
+    const displays = await chrome.system.display.getInfo();
+    const display = displays.find(item => item.isPrimary) || displays[0];
+    const index = data.tileIndex ?? ((Number(data.slot) - 1) % 9);
+    const bounds = tileBounds(display.workArea, index, data.grid);
+    await chrome.windows.update(data.windowId, { state: 'normal' });
+    await chrome.windows.update(data.windowId, bounds);
+    data.view = null;
+    return;
+  }
+  if (!data.view) return;
+  const { windowId, view } = data;
+  const win = await chrome.windows.get(windowId).catch(() => null);
+  if (win) {
+    if (view.bounds.state === 'normal') {
+      await chrome.windows.update(windowId, { state: 'normal' }).catch(() => {});
+      const { left, top, width, height } = view.bounds;
+      await chrome.windows.update(windowId, { left, top, width, height }).catch(() => {});
+      if (view.returnWindowId === undefined) {
+        await chrome.windows.update(windowId, { state: 'minimized' }).catch(() => {});
+      }
+    } else {
+      await chrome.windows.update(windowId, { state: 'minimized' }).catch(() => {});
+    }
+  }
+  if (view.returnWindowId !== undefined && view.returnWindowId !== windowId) {
+    await chrome.windows.update(view.returnWindowId, { focused: true }).catch(() => {});
+  }
+  data.view = null;
+}
+
+async function viewWindow(binding) {
+  const { data } = binding;
+  if ((data.post && !data.post.dedicatedTab) || data.onlyPostingSince) {
+    if (Number.isInteger(data.post?.tabId)) {
+      const tab = await chrome.tabs.get(data.post.tabId).catch(() => null);
+      if (tab?.windowId === data.windowId) await chrome.tabs.update(tab.id, { active: true }).catch(() => {});
+    }
+    await chrome.windows.update(data.windowId, { state: 'maximized' });
+    await chrome.windows.update(data.windowId, { focused: true });
+    return;
+  }
+  if (!data.view) {
+    const { state, left, top, width, height } = await chrome.windows.get(data.windowId);
+    const dashboardTabs = await chrome.tabs.query({ url: `${base}/*` });
+    const dashboard = dashboardTabs.find(tab => tab.active && tab.windowId !== data.windowId);
+    data.view = {
+      bounds: { state, left, top, width, height },
+      returnWindowId: dashboard?.windowId
+    };
+  }
+  if (data.task?.tabId != null) await chrome.tabs.update(data.task.tabId, { active: true }).catch(() => {});
+  await chrome.windows.update(data.windowId, { state: 'maximized' });
+  await chrome.windows.update(data.windowId, { focused: true });
+  if (['hit', 'review'].includes(data.state.status)) {
+    const marker = 'FBReview-' + crypto.randomUUID().replaceAll('-', '');
+    if (data.task.actualUrl) {
+      try {
+        if (await execute(binding, profilePage, 'markWindow', { ...currentOptions(binding), marker })) {
+          await api(binding, 'review-focus', { marker });
+        }
+      } catch {
+        // The Chromium focus request still applies if the desktop helper is unavailable.
+      } finally {
+        await execute(binding, profilePage, 'restoreWindowTitle', { marker }).catch(() => {});
+      }
+    }
+    if (data.state.status === 'hit') setState(binding, 'review', '请审核当前主页，然后选择跳过或添加好友。');
+    if (data.task.actualUrl) {
+      await execute(binding, profilePage, 'showBar', currentOptions(binding)).catch(() => {});
+    }
+  }
+}
+
+async function release(binding) {
+  for (const url of binding.data.task?.claims || []) {
+    await api(binding, 'release', { url }).catch(() => {});
+  }
+  if (binding.data.task) binding.data.task.claims = [];
+}
+
+async function begin(binding, config) {
+  const { data } = binding;
+  const searchUrl = peopleSearch(config);
+  let tab = await currentWorkTab(data.windowId, { allowOtherPage: !config.randomSearch });
+  if (config.randomSearch && tab && tab.id === data.post?.tabId) throw new Error('请等待当前标签页发帖结束。');
+  if (!tab || tab.id === data.post?.tabId) {
+    tab = await chrome.tabs.create({ windowId: data.windowId, active: false, url: searchUrl });
+  } else {
+    await chrome.tabs.update(tab.id, { url: searchUrl });
+  }
+  data.state = emptyState();
+  data.task = {
+    phase: 'waitSearch', searchUrl, config, tabId: tab.id, seen: [], claims: [],
+    deadline: now() + 20000, nextAt: now() + 700
+  };
+  setState(binding, 'running', '正在打开 Facebook 人员搜索。');
+}
+
+function onHold(binding, message) {
+  const { data } = binding;
+  data.task.phase = 'hold';
+  setState(binding, 'review', message);
+}
+
+async function decide(binding, action, expectedUrl, key) {
+  if (binding.data.onlyPostingSince) throw new Error('此窗口处于仅发帖模式。');
+  const { data } = binding;
+  const { status, current } = data.state;
+  const task = data.task;
+  if (!current || !task || !['hit', 'review'].includes(status) ||
+      ['adding', 'verifyAdd'].includes(task.phase)) {
+    throw new Error('当前没有可处理的待审核用户，或正在确认好友请求。');
+  }
+  if (expectedUrl && profileKey(expectedUrl) !== profileKey(current.url)) throw new Error('审核对象已变化，请重新查看。');
+  if (key && task.reviewKey !== key) throw new Error('审核对象已变化，请重新打开审核栏。');
+
+  if (action === 'skip') {
+    await collapse(binding, true);
+    task.finishOutcome = 'return';
+    task.phase = task.counted ? 'return' : 'finish';
+    setState(binding, 'running', '已跳过当前用户，继续查找。');
+    return;
+  }
+  if (task.phase === 'manualReview') throw new Error('请在 Facebook 主页点击原生的「添加好友」。');
+  if (status !== 'review' || !Number.isFinite(current.days) || !task.actualUrl) {
+    throw new Error('请先打开符合条件的主页进行人工审核。');
+  }
+  task.phase = 'adding';
+  task.deadline = now() + 7500;
+  setState(binding, 'review', '正在确认 Facebook 好友请求按钮。');
+}
+
+async function command(binding, entry) {
+  const { data } = binding;
+  const task = data.task;
+  const { status } = data.state;
+  switch (entry.type) {
+    case 'tile': {
+      const displays = await chrome.system.display.getInfo();
+      const display = displays.find(item => item.isPrimary) || displays[0];
+      if (!display?.workArea) throw new Error('无法读取屏幕可用区域。');
+      const bounds = tileBounds(display.workArea, entry.config.index, entry.config);
+      await chrome.windows.update(data.windowId, { state: 'normal' });
+      const resized = await chrome.windows.update(data.windowId, bounds);
+      data.tileIndex = entry.config.index;
+      data.grid = entry.config;
+      if (data.view) {
+        await execute(binding, profilePage, 'clearBar').catch(() => {});
+        data.view = null;
+      }
+      if (resized.width !== bounds.width || resized.height !== bounds.height) {
+        data.state.message = `浏览器实际窗口大小为 ${resized.width} × ${resized.height}。`;
+      }
+      break;
+    }
+    case 'retry': {
+      if (status !== 'error' || !task?.searchUrl || !data.state.canRetry || data.post) throw new Error('当前无法恢复搜索。');
+      const tab = await chrome.tabs.create({ windowId: data.windowId, active: true, url: task.searchUrl });
+      if (!task.counted && data.state.current) task.seen = task.seen.filter(url => url !== data.state.current.url && url !== task.retryUrl);
+      Object.assign(task, { tabId: tab.id, phase: 'waitSearch', deadline: now()+30000, nextAt: now()+700,
+        actualUrl: null, searchRetries: 0, endSince: null });
+      data.state.current = null;
+      data.state.canRetry = false;
+      setState(binding, 'running', '已重新打开原搜索，保留已检查记录。');
+      break;
+    }
+    case 'start':
+      if (data.post && !data.post.dedicatedTab) throw new Error('请等待原标签页的发帖任务结束再开始搜索。');
+      if (!['idle', 'done', 'error'].includes(status)) throw new Error('请先结束当前任务。');
+      await release(binding);
+      await begin(binding, entry.config);
+      break;
+    case 'pause':
+      if (!['running', 'cooldown'].includes(status)) throw new Error('当前状态无法暂停。');
+      task.pausedStatus = status;
+      task.remaining = Math.max(0, (task.deadline || now()) - now());
+      setState(binding, 'paused', '已暂停。');
+      if (['manualCooldown', 'cooldown'].includes(task.phase)) await showCountdown(binding, task.remaining);
+      break;
+    case 'resume':
+      if (status !== 'paused') throw new Error('当前窗口未暂停。');
+      if (data.post && !data.post.dedicatedTab) throw new Error('请等待原标签页的发帖任务结束再继续搜索。');
+      if (task.postResumeUrl) {
+        const tab = await currentWorkTab(data.windowId);
+        if (tab.id !== task.tabId) throw new Error('请切回原搜索标签页后恢复。');
+        await chrome.tabs.update(tab.id, { url: task.postResumeUrl });
+        await release(binding);
+        data.state.current = null;
+        task.actualUrl = null;
+        delete task.postResumeUrl;
+        task.phase = 'waitSearch';
+        task.nextAt = now() + 450;
+      }
+      task.deadline = now() + task.remaining;
+      setState(binding, task.pausedStatus || 'running', '继续当前任务。');
+      if (['manualCooldown', 'cooldown'].includes(task.phase)) await showCountdown(binding);
+      break;
+    case 'stop':
+      await release(binding);
+      await collapse(binding);
+      if (task) task.phase = 'hold';
+      data.state.current = null;
+      setState(binding, 'idle', '任务已结束。');
+      break;
+    case 'view':
+      await viewWindow(binding);
+      break;
+    case 'skip':
+    case 'add':
+      await decide(binding, entry.type, entry.expectedUrl);
+      break;
+  }
+}
+
+async function waitForSearch(binding) {
+  const task = binding.data.task;
+  const tab = await tabsFor(binding);
+  if (tab.status === 'complete' && isSearch(tab.url, task)) {
+    if (task.config.randomSearch) {
+      const result = await execute(binding, searchPage, 'resultOnly');
+      if (result !== 'found' && result !== 'empty') {
+        if (now() >= task.deadline) throw new Error('未能确认搜索结果，请检查页面后重新启动。');
+        task.nextAt = now() + 1000;
+        return;
+      }
+      const label = result === 'found' ? '有结果' : '无结果';
+      setState(binding, 'running', task.config.name + ' · ' + task.config.city + ' · ' + label);
+      binding.data.state.randomResult = { name: task.config.name, cityId: task.config.cityId, outcome: label };
+      if (result === 'empty') {
+        task.phase = 'nextGroup';
+        return;
+      }
+    }
+    task.phase = 'scan';
+    task.nextAt = now() + 450;
+    return;
+  }
+  if (isSearch(tab.pendingUrl || tab.url, task) && now() < task.deadline) {
+    setState(binding, 'running', '正在等待 Facebook 人员搜索页加载。');
+    task.nextAt = now() + 3000;
+    return;
+  }
+  if (now() >= task.deadline) throw new Error('无法打开人员搜索。请检查 Facebook 登录状态、网络和搜索链接。');
+}
+
+async function nextGroup(binding) {
+  const { data } = binding;
+  const { task, state } = data;
+  const { choice } = await api(binding, 'random-next', { result: state.randomResult });
+  if (!choice) {
+    setState(binding, 'done', '共享姓氏和城市组合已全部使用。');
+    return;
+  }
+  const config = { ...task.config, ...choice, url: '' };
+  const searchUrl = peopleSearch(config);
+  data.task = { config, searchUrl, tabId: task.tabId, phase: 'waitSearch', claims: [], seen: [],
+    regionSkipped: state.regionSkipped, deadline: now() + 20000, nextAt: now() + 700 };
+  delete state.randomResult;
+  state.current = null;
+  await save(binding);
+  await chrome.tabs.update(task.tabId, { url: searchUrl });
+  setState(binding, 'running', '正在搜索 ' + choice.name + ' · ' + choice.city);
+}
+
+async function scan(binding) {
+  const { data } = binding;
+  const { task, state } = data;
+  if (state.checked >= task.config.maxCount) {
+    setState(binding, 'done', `已达到最大检查人数（${task.config.maxCount}）。`);
+    return;
+  }
+  const tab = await tabsFor(binding);
+  if (!isSearch(tab.url, task)) throw new Error('任务标签页已离开原搜索结果。');
+  const result = await execute(binding, searchPage, 'list');
+  if (!result || result.invalidPage) return;
+  task.searchRetries = 0;
+  const resume = task.searchScroll;
+  if (resume && resume.nested === result.nested && result.position >= resume.position - 8) {
+    delete task.searchScroll;
+  }
+  const seen = new Set(task.seen);
+  const busy = task.busyUntil ||= {};
+  const time = now();
+  const candidate = result.candidates.find(item => !seen.has(item.url) && (busy[item.url]?.retryAt ?? 0) <= time) ||
+    Object.values(busy).find(entry => entry.retryAt <= time && !seen.has(entry.candidate.url))?.candidate;
+  if (candidate) {
+    delete task.endSince;
+    const blocked = blockedLocation(candidate.location, task.config);
+    if (task.config.regionBlock !== false) logRegion(state, candidate.name, '搜索结果', candidate.location, blocked);
+    if (blocked) {
+      task.seen.push(candidate.url);
+      delete busy[candidate.url];
+      task.regionSkipped = (task.regionSkipped || 0) + 1;
+      state.regionSkipped = task.regionSkipped;
+      setState(binding, 'running', `地区跳过 ${task.regionSkipped} 人 · ${candidate.name || '当前用户'} · ${candidate.location}`);
+      return;
+    }
+    const { claimed, reason } = await api(binding, 'claim', { url: candidate.url });
+    if (!claimed && reason === 'busy') {
+      busy[candidate.url] = { candidate, retryAt: time + 8000 };
+      return;
+    }
+    delete busy[candidate.url];
+    task.seen.push(candidate.url);
+    if (!claimed) {
+      state.duplicates = (state.duplicates || 0) + 1;
+      return;
+    }
+    task.claims = [candidate.url];
+    task.counted = false;
+    task.actualUrl = null;
+    task.resultName = candidate.name;
+    task.addAttempted = false;
+    task.manualBarShown = false;
+    task.retriedOpen = false;
+    task.nextRegionReviewAt = 0;
+    task.reviewKey = crypto.randomUUID();
+    state.current = { ...candidate, updated: '', days: null };
+    task.phase = 'profile';
+    task.nextAt = now() + task.config.profileWait * 1000;
+    task.deadline = task.nextAt + 12000;
+    if (Number.isFinite(result.position) && (!task.searchScroll || task.searchScroll.nested !== result.nested)) {
+      task.searchScroll = { position: result.position, nested: result.nested };
+    }
+    // Save the claimed candidate before the next browser navigation.
+    await save(binding);
+    const open = await execute(binding, searchPage, 'open', candidate.url);
+    if (!open?.opened) await chrome.tabs.update(task.tabId, { url: candidate.url });
+    setState(binding, 'running', `正在检查第 ${state.checked + 1} 位用户。`);
+    return;
+  }
+  if (task.config.randomSearch) {
+    if (result.waiting || Object.keys(busy).length || task.endHeight !== result.height) delete task.endSince;
+    task.endHeight = result.height;
+    if (result.atEnd && !result.waiting && !Object.keys(busy).length && task.seen.length) {
+      task.endSince ??= time;
+      if (time - task.endSince >= 10000) {
+        task.phase = 'nextGroup';
+        state.message = '本组筛选完成，正在分配下一组姓氏和城市。';
+        return;
+      }
+    }
+  }
+  if (!result.waiting && !result.atEnd && resume && resume.nested === result.nested &&
+      Math.min(resume.position, result.height - result.viewport) > result.position + 8) {
+    await execute(binding, searchPage, 'restoreScroll', resume.position);
+  } else if (!result.atEnd) {
+    await execute(binding, searchPage, 'scroll');
+  } else if (!result.waiting && time >= (task.nextScrollRetryAt || 0)) {
+    await execute(binding, searchPage, 'scrollRetry');
+    task.nextScrollRetryAt = time + 10000;
+  }
+  task.nextAt = time + (result.waiting || result.atEnd ? 2500 : 1100);
+  state.message = `等待更多 Facebook 搜索结果，已检查 ${state.checked} / ${task.config.maxCount} 人。待重试占用 ${Object.keys(busy).length} 人。`;
+}
+
+async function skipProfileLocation(binding, locations, allowHometown = false) {
+  const { task, state } = binding.data;
+  if (task.config.regionBlock === false) return false;
+  const previous = state.current.profileLocations || {};
+  const currentCity = locations?.currentCity || previous.currentCity || '';
+  const hometown = locations?.hometown || previous.hometown || '';
+  state.current.profileLocations = { currentCity, hometown };
+  const location = currentCity || (allowHometown ? hometown : '');
+  const blocked = blockedLocation(location, task.config);
+  if (location || allowHometown) logRegion(state, state.current.name,
+    currentCity ? '主页现居地' : location ? '主页家乡' : '个人主页', location, blocked);
+  if (!blocked) return false;
+  await release(binding);
+  task.regionSkipped = (task.regionSkipped || 0) + 1;
+  state.regionSkipped = task.regionSkipped;
+  task.phase = 'return';
+  task.nextAt = 0;
+  setState(binding, 'running', `地区跳过 ${task.regionSkipped} 人 · ${currentCity ? '个人主页现居地' : '个人主页家乡'} · ${location}`);
+  return true;
+}
+
+async function identifyProfile(binding) {
+  const { data } = binding;
+  const { task, state } = data;
+  const tab = await tabsFor(binding);
+  if (tab.status !== 'complete' && now() < task.deadline) return;
+  if (isSearch(tab.url, task) && !task.retriedOpen) {
+    task.retriedOpen = true;
+    task.nextAt = now() + task.config.profileWait * 1000;
+    task.deadline = task.nextAt + 10000;
+    await chrome.tabs.update(task.tabId, { url: state.current.url });
+    return;
+  }
+  const key = profileKey(tab.url);
+  const page = key ? await execute(binding, profilePage, 'identify') : null;
+  const canonical = profileKey(page?.canonical);
+  const candidate = profileKey(state.current.url);
+  const sameProfile = key && page && (key === candidate || canonical === candidate);
+  if (!sameProfile) {
+    if (now() >= task.deadline) onHold(binding, '未能核对已打开的个人主页。请人工查看或跳过。');
+    return;
+  }
+  if (await skipProfileLocation(binding, page)) return;
+  for (const alias of new Set([key, canonical].filter(Boolean))) {
+    if (task.claims.includes(alias)) continue;
+    const { claimed, reason } = await api(binding, 'claim', { url: alias });
+    if (!claimed) {
+      if (reason === 'busy') {
+        const originalUrl = state.current.url;
+        task.seen = task.seen.filter(url => url !== originalUrl);
+        (task.busyUntil ||= {})[originalUrl] = { candidate: state.current, retryAt: now() + 8000 };
+      } else {
+        state.duplicates = (state.duplicates || 0) + 1;
+      }
+      await release(binding);
+      task.phase = 'return';
+      setState(binding, 'running', reason === 'busy' ? '主页由其他窗口检查，稍后重试。' : '已跳过历史检查过的主页。');
+      return;
+    }
+    task.claims.push(alias);
+  }
+  task.actualUrl = tab.url;
+  task.retriedOpen = false;
+  state.current.url = canonical || key;
+  state.current.name = page.name || state.current.name || 'Facebook 用户';
+  const details = await execute(binding, profilePage, 'openDetails', currentOptions(binding));
+  if (!details?.opened) {
+    if (now() >= task.deadline && !await skipProfileLocation(binding, page, true)) {
+      onHold(binding, '未找到资料弹窗入口。请人工查看或跳过。');
+    }
+    return;
+  }
+  task.phase = 'readDetails';
+  task.deadline = now() + task.config.modalWait * 1000;
+  setState(binding, 'running', '正在读取个人主页更新时间。');
+}
+
+async function readDetails(binding) {
+  const { data } = binding;
+  const result = await execute(binding, profilePage, 'read', currentOptions(binding));
+  if (result?.changed) {
+    onHold(binding, '当前窗口已离开待检查的资料页。');
+    return;
+  }
+  const days = result?.updated ? parseUpdateDays(result.updated) : NaN;
+  const timeout = now() >= data.task.deadline;
+  if (!result?.updated && (result?.missingUpdate || (timeout && result?.dialog))) {
+    data.task.finishOutcome = 'missingUpdate';
+    data.task.phase = 'finish';
+    return;
+  }
+  if (data.task.config.regionBlock !== false && (Number.isFinite(days) || timeout)) {
+    const locations = await execute(binding, profilePage, 'locations', currentOptions(binding));
+    if (locations?.changed) {
+      onHold(binding, '当前窗口已离开待检查的资料页。');
+      return;
+    }
+    if (await skipProfileLocation(binding, locations, true)) return;
+  }
+  if (result?.updated) data.state.current.updated = result.updated;
+  if (Number.isFinite(days)) {
+    data.state.current.days = days;
+    data.task.finishOutcome = days <= data.task.config.maxDays ? 'hit' : 'return';
+    data.task.phase = 'finish';
+    return;
+  }
+  if (timeout) {
+
+    const message = result?.updated ? '弹窗显示的更新时间格式无法识别。请人工查看或跳过。'
+      : result?.dialog ? '资料弹窗未显示主页更新时间。加入 Facebook 的日期不参与筛选，请人工查看或跳过。'
+      : '未检测到资料弹窗。请人工查看或跳过。';
+    data.state.readFailed = (data.state.readFailed || 0) + 1;
+    onHold(binding, message);
+  }
+}
+
+async function finishCheck(binding) {
+  const { data } = binding;
+  const { task, state } = data;
+  if (task.claims.length) {
+    await api(binding, 'complete', {
+      url: state.current.url, aliases: task.claims,
+      updated: Number.isFinite(state.current.days) ? state.current.updated : '',
+      name: state.current.name, searchName: task.config.name, outcome: task.finishOutcome
+    });
+  }
+  task.claims = [];
+  if (!task.counted) state.checked += 1;
+  const missingUpdate = task.finishOutcome === 'missingUpdate';
+  if (missingUpdate && !task.counted) state.missingUpdate = (state.missingUpdate || 0) + 1;
+  task.counted = true;
+  if (task.finishOutcome === 'hit') {
+    state.hits += 1;
+    task.phase = 'manualReview';
+    task.manualAddClicked = false;
+    state.manualReview = true;
+    setState(binding, 'review', '符合更新时间条件。请在 Facebook 主页手动添加好友，或跳过。');
+    await watchManualRequest(binding);
+    await chrome.tabs.update(task.tabId, { active: true }).catch(() => {});
+  } else {
+    task.phase = 'return';
+    task.nextAt = 0;
+    setState(binding, 'running', missingUpdate ? '未显示个人主页更新时间，已跳过。' : '正在返回搜索结果。');
+  }
+}
+
+async function returnToSearch(binding) {
+  const { data } = binding;
+  const { task } = data;
+  const tab = await tabsFor(binding);
+  if (tab.status !== 'complete' || !isSearch(tab.url, task) || tab.pendingUrl) {
+    task.phase = 'returnWait';
+    task.deadline = now() + 12000;
+    if (!tab.pendingUrl && tab.status !== 'loading' && !isSearch(tab.url, task)) {
+      await chrome.tabs.goBack(tab.id).catch(() => { task.deadline = now(); });
+    }
+    return;
+  }
+  data.state.current = null;
+  task.actualUrl = null;
+  task.phase = 'scan';
+  task.nextAt = now() + 350;
+}
+
+async function waitAfterReturn(binding) {
+  const { task, state } = binding.data;
+  const tab = await tabsFor(binding);
+  if (isSearch(tab.url, task) && tab.status === 'complete' && !tab.pendingUrl) {
+    await returnToSearch(binding);
+  } else if ((tab.status === 'loading' || tab.pendingUrl) && now() < task.deadline) {
+    state.message = '正在等待 Facebook 返回并加载原搜索结果。';
+    task.nextAt = now() + 1500;
+  } else if (now() >= task.deadline) {
+    task.phase = 'waitSearch';
+    task.deadline = now() + 20000;
+    state.current = null;
+    await chrome.tabs.update(tab.id, { url: task.searchUrl });
+  }
+}
+
+async function confirmAdd(binding) {
+  const { task } = binding.data;
+  const phase = task.phase;
+  if (phase === 'adding' && !task.addAttempted) {
+    // Check details first. An uncertain previous click never triggers a second request.
+    const prior = await execute(binding, profilePage, 'add', { ...currentOptions(binding), checkOnly: true });
+    if (prior?.sent) return added(binding);
+    if (prior?.changed || prior?.error) return onHold(binding, prior?.error || '资料页已变化，好友请求未执行。');
+    if (prior?.closedDialog && now() < task.deadline) return;
+    if (!prior?.ready) return onHold(binding, '无法确认资料页头部的添加按钮，请人工处理。');
+    task.addAttempted = true;
+    task.phase = 'verifyAdd';
+    await save(binding);
+    const result = await execute(binding, profilePage, 'add', currentOptions(binding));
+    if (result?.sent) return added(binding);
+    if (!result?.clicked && !result?.changed && !result?.error) {
+      task.addAttempted = false;
+      return onHold(binding, '没有执行好友请求。请人工核对当前资料页。');
+    }
+    if (result?.changed || result?.error) {
+      if (result?.error) task.addAttempted = false;
+      return onHold(binding, result?.error || '资料页已变化，好友请求未执行。');
+    }
+    setState(binding, 'review', '等待 Facebook 确认好友请求。');
+    await collapse(binding);
+    return;
+  }
+  const result = await execute(binding, profilePage, 'sent', currentOptions(binding));
+  if (result?.sent) return added(binding);
+  if (now() >= task.deadline || result?.changed) {
+    onHold(binding, 'Facebook 未显示请求已发送。请在原窗口核对，可再次点添加好友验证发送状态，或跳过。');
+  }
+}
+
+async function watchManualRequest(binding) {
+  const { task, state } = binding.data;
+  const options = currentOptions(binding);
+  if (!task.actualUrl) return;
+  try {
+    if (!task.manualBarShown) {
+      task.manualBarShown = await execute(binding, profilePage, 'showBar', options) === true;
+      if (!task.manualBarShown) return;
+      await execute(binding, profilePage, 'closeDetails', options).catch(() => {});
+    }
+    const result = await execute(binding, profilePage, 'sent', options);
+    if (result?.watchMissing) {
+      task.manualBarShown = false;
+      return;
+    }
+    if (result?.manualClicked) task.manualAddClicked = true;
+    if (!task.manualAddClicked && !result?.changed && task.config.regionBlock !== false &&
+        now() >= (task.nextRegionReviewAt || 0)) {
+      task.nextRegionReviewAt = now() + 2500;
+      const places = await execute(binding, profilePage, 'locations', options);
+      if (places && !places.changed && await skipProfileLocation(binding, places, true)) {
+        state.hits = Math.max(0, state.hits - 1);
+        await execute(binding, profilePage, 'clearBar').catch(() => {});
+        return;
+      }
+    }
+    if (result?.dialog) {
+      state.message = task.manualAddClicked ? '请处理 Facebook 弹窗，等待页面确认好友请求。'
+        : '请关闭 Facebook 资料弹窗，再手动点击「添加好友」。';
+      return;
+    }
+    if (result?.changed || result?.error) {
+      state.message = '当前主页无法核对。请回到原主页，或在中控跳过。';
+      return;
+    }
+    if (result?.manualClicked && result.sent) {
+      await added(binding);
+    } else if (result?.sent) {
+      state.message = '主页已显示好友请求待处理。可点击「跳过 / 下一位」。';
+    } else if (task.manualAddClicked) {
+      state.message = '已检测到手动点击，等待 Facebook 显示好友请求已发送。';
+    } else if (result?.ready) {
+      state.message = '符合更新时间条件。请在 Facebook 主页手动添加好友，或跳过。';
+    }
+  } catch {
+    state.message = '暂时无法读取当前主页。请检查搜索标签页，或在中控跳过。';
+  }
+}
+
+async function added(binding) {
+  const { task } = binding.data;
+  const seconds = Math.max(10, task.config.reviewSeconds || 0);
+  const manual = task.phase === 'manualReview';
+  task.phase = manual ? 'manualCooldown' : 'cooldown';
+  task.deadline = now() + seconds * 1000;
+  setState(binding, 'cooldown', `好友请求已确认。等待 ${seconds} 秒后继续。`);
+  await save(binding);
+  await showCountdown(binding);
+}
+
+async function showCountdown(binding, remaining) {
+  await execute(binding, profilePage, 'showBar', {
+    ...currentOptions(binding),
+    countdown: remaining === undefined ? { deadline: binding.data.task.deadline } : { remaining }
+  }).catch(() => {});
+}
+
+async function finishCooldown(binding) {
+  const { task } = binding.data;
+  await collapse(binding, task.phase === 'manualCooldown');
+  task.phase = 'return';
+  task.nextAt = 0;
+  setState(binding, 'running', '等待结束，正在返回搜索结果。');
+}
+
+const stages = {
+  nextGroup,
+  waitSearch: waitForSearch,
+  scan,
+  profile: identifyProfile,
+  readDetails,
+  finish: finishCheck,
+  return: returnToSearch,
+  returnWait: waitAfterReturn,
+  adding: confirmAdd,
+  verifyAdd: confirmAdd
+};
+
+const postingTools = {
+  request: api,
+  requestImage: (binding, jobId, mime) => api(binding, 'post-image', { jobId }, mime),
+  save
+};
+
+async function recoverSearch(binding, error) {
+  const { task, state, windowId } = binding.data;
+  const missing = /No tab with id/i.test(error.message);
+  const timeout = task.phase === 'waitSearch' &&
+    /无法打开人员搜索|未能确认搜索结果/.test(error.message);
+  if ((!missing && !timeout) || (task.searchRetries || 0) >= 2) return false;
+  const profile = ['profile', 'readDetails'].includes(task.phase);
+  if (!profile && !['waitSearch', 'scan', 'return', 'returnWait'].includes(task.phase)) return false;
+  const url = profile ? state.current?.url : task.searchUrl;
+  if (!url || !facebookUrl(url)) return false;
+  task.searchRetries = (task.searchRetries || 0) + 1;
+  if (missing) {
+    const replacement = await chrome.tabs.create({ windowId, active: false, url });
+    task.tabId = replacement.id;
+  } else {
+    await chrome.tabs.update(task.tabId, { url });
+  }
+  task.phase = profile ? 'profile' : 'waitSearch';
+  task.deadline = now() + 30000;
+  task.nextAt = now() + 1000;
+  setState(binding, 'running', missing ? '搜索标签页已重建，正在恢复当前任务。' : '搜索页加载超时，正在重新打开原搜索。');
+  return true;
+}
+
+async function drive(binding) {
+  const { data } = binding;
+  const { task, state } = data;
+  if (!task) return;
+  if (state.status === 'review' && task.phase === 'manualReview') {
+    await watchManualRequest(binding);
+    return;
+  }
+  if (state.status === 'cooldown') {
+    if (now() >= task.deadline) {
+      await finishCooldown(binding);
+    } else {
+      state.message = `好友请求已确认，${Math.ceil((task.deadline - now()) / 1000)} 秒后继续。`;
+      if (['manualCooldown', 'cooldown'].includes(task.phase)) await showCountdown(binding);
+    }
+    return;
+  }
+  const verifying = state.status === 'review' && ['adding', 'verifyAdd'].includes(task.phase);
+  if ((state.status !== 'running' && !verifying) || now() < (task.nextAt || 0)) return;
+  try {
+    await stages[task.phase]?.(binding);
+  } catch (error) {
+    if (verifying) {
+      onHold(binding, `好友请求状态需人工核对。${error.message}`);
+    } else if (await recoverSearch(binding, error).catch(() => false)) {
+      return;
+    } else if (task.phase === 'finish') {
+      setState(binding, 'running', `保存查重记录失败，稍后重试。${error.message}`);
+      task.nextAt = now() + 4000;
+    } else {
+      task.retryUrl = task.claims?.[0];
+      data.state.canRetry = ['scan','profile','readDetails','return','returnWait','waitSearch'].includes(task.phase);
+      await release(binding);
+      setState(binding, 'error', error.message);
+    }
+  }
+}
+
+async function refreshSearchLabels(binding) {
+  const task = binding.data.task;
+  if (!task || (binding.nextLabelsAt || 0) > now()) return;
+  binding.nextLabelsAt = now() + 2500;
+  const tab = await tabsFor(binding);
+  if (tab.status !== 'complete' || !isSearch(tab.url, task)) return;
+  const result = await execute(binding, searchPage, 'list');
+  const urls = result?.candidates?.map(candidate => candidate.url);
+  if (!urls?.length) return;
+  const labels = [];
+  for (let i = 0; i < urls.length; i += 50) {
+    const response = await api(binding, 'history-labels', { urls: urls.slice(i, i + 50) });
+    labels.push(...response.labels);
+  }
+  await execute(binding, searchPage, 'labels', labels);
+}
+
+async function refresh(binding) {
+  const { data } = binding;
+  let reply;
+  try {
+    const cooldown = ['manualCooldown','cooldown'].includes(data.task?.phase);
+    data.state.cooldownUntil = cooldown && data.state.status === 'cooldown' ? data.task.deadline : 0;
+    data.state.cooldownLeft = cooldown && data.state.status === 'paused' ? data.task.remaining : 0;
+    reply = await api(binding, 'agent', { ack: data.ack, state: data.state, clientVersion: chrome.runtime.getManifest().version, capabilities:['browseOnly','feedRecovery','sharedRegions','randomSearch','randomFilter','news'],newsResult:data.news?.result });
+  } catch (error) {
+    binding.online = false;
+    if (error.httpStatus === 409) {
+      await collapse(binding).catch(() => {});
+      await restoreScale(data).catch(() => {});
+      bindings.delete(data.windowId);
+      await chrome.storage.session.remove(prefix + data.windowId);
+    }
+    return;
+  }
+  try {
+    binding.online = true;
+    if (data.task && reply.regionConfig) {
+      data.task.config = {...data.task.config, ...reply.regionConfig};
+      data.task.regionRevision = reply.regionRevision;
+    }
+    binding.browseOnly = reply.browseOnly === true;
+    binding.postingEnabled = reply.postingEnabled;
+    binding.openPosts = reply.openPosts === true;
+    binding.nextPostDue = reply.nextPostDue;
+    binding.continuousBrowse = reply.continuousBrowse === true;
+    if (!binding.continuousBrowse || binding.postingEnabled === false) delete data.feedTabId;
+    if (reply.onlyPosting === true && !data.onlyPostingSince) {
+      data.onlyPostingSince = now();
+      await save(binding);
+    } else if (reply.onlyPosting === false && data.onlyPostingSince) {
+      const elapsed = now() - data.onlyPostingSince;
+      if (data.task && data.state.status !== 'paused') {
+        if (data.task.deadline > 0) data.task.deadline += elapsed;
+        if (data.task.nextAt > 0) data.task.nextAt += elapsed;
+      }
+      delete data.onlyPostingSince;
+      await save(binding);
+    }
+    const entry = reply.command;
+    if (entry && entry.id !== data.ack) {
+      try {
+        await command(binding, entry);
+      } catch (error) {
+        data.state.message = error.message;
+        if (entry.type === 'start') setState(binding, 'error', error.message);
+      }
+      data.ack = entry.id;
+      await save(binding);
+      return;
+    }
+    if (await driveNews(binding, reply.news, save)) {
+      // 搜索＋转发: the news round runs in its own tab while the search
+      // task waits untouched. Remember when it started so the search
+      // timers can be frozen for exactly that span (below).
+      if (!data.newsSince) { data.newsSince = now(); await save(binding); }
+      return;
+    }
+    if (data.newsSince) {
+      // Round finished and the news tab was cleaned up: shift every search
+      // timer by the round's duration so nothing times out, then put focus
+      // back on the search tab the round interrupted.
+      const elapsed = now() - data.newsSince;
+      delete data.newsSince;
+      const task = data.task;
+      if (task && data.state.status !== 'paused') {
+        for (const field of ['deadline', 'nextAt', 'endSince', 'nextScrollRetryAt', 'nextRegionReviewAt']) {
+          if (task[field] > 0) task[field] += elapsed;
+        }
+        for (const entry of Object.values(task.busyUntil || {})) {
+          if (entry.retryAt > 0) entry.retryAt += elapsed;
+        }
+      }
+      if (task?.tabId) await chrome.tabs.update(task.tabId, { active: true }).catch(() => {});
+      await save(binding);
+    }
+    if (data.onlyPostingSince && data.state.status === 'review' && data.task?.phase === 'verifyAdd') {
+      await drive(binding);
+      await save(binding);
+      return;
+    }
+    if (binding.browseOnly && !data.post) {
+      data.browseSince ||= now();
+      try { await driveBrowse(binding, save); }
+      catch (error) { data.state.message = '仅浏览 v1.6.6 · ' + error.message; }
+      await save(binding);
+      return;
+    }
+    if (!binding.continuousBrowse || !binding.postingEnabled || data.post) await restoreScale(data).catch(() => {});
+    if (data.browseSince) {
+      const elapsed = now() - data.browseSince;
+      if (data.task) {
+        if (data.task.deadline > 0) data.task.deadline += elapsed;
+        if (data.task.nextAt > 0) data.task.nextAt += elapsed;
+      }
+      delete data.browseSince;
+      data.state.message = '仅浏览已暂停。';
+      await save(binding);
+    }
+    if (await restoreFrozenSearch(binding)) {
+      await save(binding);
+      return;
+    }
+    const postingBusy = await drivePosting(binding, postingTools);
+    if ((postingBusy && !data.post?.dedicatedTab) || data.onlyPostingSince) return;
+    await drive(binding);
+    await save(binding);
+    await refreshSearchLabels(binding).catch(() => {});
+  } catch {
+    binding.online = false;
+  }
+}
+
+const initialized = (async () => {
+  const all = await chrome.storage.session.get(null);
+  for (const [key, data] of Object.entries(all)) {
+    if (!key.startsWith(prefix)) continue;
+    const win = await chrome.windows.get(data.windowId).catch(() => null);
+    if (win) bindings.set(data.windowId, runtime(data));
+    else await chrome.storage.session.remove(key);
+  }
+})();
+
+function onPostingNavigation(details, phase) {
+  initialized.then(() => {
+    const binding = Array.from(bindings.values()).find(entry => entry.data.post?.tabId === details.tabId);
+    if (binding) return exclusive(binding, () => capturePostingNavigation(binding, details, phase, save));
+  }).catch(() => {});
+}
+
+const facebookNavigation = { url: [{ schemes: ['https'], hostSuffix: 'facebook.com' }] };
+chrome.webNavigation?.onBeforeNavigate.addListener(details => onPostingNavigation(details, 'before'), facebookNavigation);
+chrome.webNavigation?.onCommitted.addListener(details => onPostingNavigation(details, 'committed'), facebookNavigation);
+
+async function poll() {
+  await initialized;
+  for (const binding of bindings.values()) {
+    if (binding.pending) continue;
+    binding.pending = true;
+    exclusive(binding, () => bindings.has(binding.data.windowId) && refresh(binding))
+      .finally(() => { binding.pending = false; }).catch(() => {});
+  }
+}
+
+async function bind(message) {
+  const { windowId, slot, password } = message;
+  if (bindings.has(windowId)) throw new Error('当前窗口已绑定。');
+  if (!Number.isInteger(slot) || slot < 1 || slot > 12 || !password) throw new Error('请选择编号并填写配对码。');
+  if ([...bindings.values()].some(binding => binding.data.slot === slot)) throw new Error('同一浏览器资料中的另一个窗口已使用此编号。');
+  const win = await chrome.windows.get(windowId);
+  if (win.type !== 'normal') throw new Error('请在普通浏览器窗口中绑定。');
+  const key = `fb-control-client:${slot}`;
+  const saved = await chrome.storage.local.get(key);
+  if (bindings.has(windowId) || [...bindings.values()].some(binding => binding.data.slot === slot)) {
+    throw new Error('此窗口或编号已绑定。');
+  }
+  const clientId = saved[key] || crypto.randomUUID();
+  const binding = runtime({ windowId, slot, password, clientId, state: emptyState(), ack: null, task: null, view: null });
+  // Reserve locally before awaiting the HTTP request, so two popup clicks cannot share a slot.
+  bindings.set(windowId, binding);
+  binding.pending = true;
+  try {
+    const reply = await api(binding, 'agent', { bind: true, state: binding.data.state });
+    binding.data.ack = reply.command?.id || null;
+    await chrome.storage.local.set({ [key]: clientId });
+    await save(binding);
+    binding.online = true;
+  } catch (error) {
+    bindings.delete(windowId);
+    throw error;
+  } finally {
+    binding.pending = false;
+  }
+}
+
+async function unbind(binding) {
+  const { windowId } = binding.data;
+  binding.data.detached = true;
+  await collapse(binding);
+  await api(binding, 'unbind').catch(error => {
+    if (error.httpStatus !== 409 && error.httpStatus !== 403) throw error;
+  });
+  bindings.delete(windowId);
+  await chrome.storage.session.remove(prefix + windowId);
+}
+
+async function handleMessage(message, sender) {
+  await initialized;
+  if (['manualFriendSent', 'manualCooldownElapsed'].includes(message.type)) {
+    const binding = bindings.get(sender.tab?.windowId);
+    if (!binding || sender.frameId !== 0 || !facebookUrl(sender.url)) return { ok: false };
+    return exclusive(binding, async () => {
+      const { task, state } = binding.data;
+      if (!task || sender.tab.id !== task.tabId || message.key !== task.reviewKey || !task.actualUrl ||
+          profileKey(sender.url) !== profileKey(task.actualUrl)) return { ok: false };
+      if (message.type === 'manualFriendSent') {
+        if (task.phase === 'manualCooldown' && state.status === 'cooldown') return { ok: true, deadline: task.deadline };
+        if (task.phase !== 'manualReview' || state.status !== 'review') return { ok: false };
+        task.manualAddClicked = true;
+        await added(binding);
+        return { ok: true, deadline: task.deadline };
+      }
+      if (!['manualCooldown', 'cooldown'].includes(task.phase) || state.status !== 'cooldown' || now() < task.deadline) return { ok: false };
+      await finishCooldown(binding);
+      await returnToSearch(binding).catch(() => { task.phase = 'return'; });
+      await save(binding);
+      return { ok: true };
+    });
+  }
+  if (message.type === 'quickReview') {
+    const binding = bindings.get(sender.tab?.windowId);
+    if (!binding || !binding.online || !['skip', 'add'].includes(message.action) ||
+        sender.tab.id !== binding.data.task?.tabId || sender.frameId !== 0 ||
+        !facebookUrl(sender.url) || !message.key) throw new Error('审核已失效，请在中控台操作。');
+    await exclusive(binding, async () => {
+      await decide(binding, message.action, null, message.key);
+      await save(binding);
+    });
+    return { ok: true };
+  }
+
+  if (sender.url !== chrome.runtime.getURL('popup.html')) throw new Error('无效的扩展请求。');
+  const binding = bindings.get(message.windowId);
+  if (message.type === 'pairingSlots') {
+    const keys = Array.from({ length: 12 }, (_, i) => `fb-control-client:${i + 1}`);
+    const local = await chrome.storage.local.get(keys);
+    const clients = Object.fromEntries(keys.map((key, i) => [i + 1, local[key]]));
+    const response = await fetch(`${base}/api/pairing-slots`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clients }), signal: AbortSignal.timeout(3000)
+    });
+    if (!response.ok) throw new Error('暂时无法获取编号状态。');
+    const data = await response.json();
+    const activeSlots = new Set(Array.from(bindings.values(), entry => entry.data.slot));
+    return { ok: true, slots: data.slots.map(entry => activeSlots.has(entry.slot)
+      ? { ...entry, status: 'online' } : entry) };
+  }
+  if (message.type === 'bind') await bind(message);
+  if (message.type === 'unbind' && binding) await exclusive(binding, () => unbind(binding));
+  return { ok: true, binding: binding && { slot: binding.data.slot, online: binding.online } };
+}
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  handleMessage(message, sender).then(respond, error => respond({ ok: false, error: error.message }));
+  return true;
+});
+
+chrome.windows.onRemoved.addListener(windowId => {
+  initialized.then(() => {
+    const binding = bindings.get(windowId);
+    if (!binding) return;
+    binding.data.detached = true;
+    return exclusive(binding, async () => {
+      bindings.delete(windowId);
+      await chrome.storage.session.remove(prefix + windowId);
+      await api(binding, 'unbind').catch(() => {});
+    });
+  }).catch(() => {});
+});
+
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === 'fb-control-poll') poll().catch(() => {});
+});
+chrome.alarms.create('fb-control-poll', { periodInMinutes: .5 });
+setInterval(() => poll().catch(() => {}), 1100);
+poll().catch(() => {});
+
+
+
+
+

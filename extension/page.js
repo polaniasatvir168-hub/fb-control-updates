@@ -1,0 +1,590 @@
+export function searchPage(action, requestedUrl) {
+  if (!/^\/search\/people\/?$/.test(location.pathname)) return { invalidPage: true };
+
+  const root = document.querySelector('[role="main"], main') || document.body;
+  const ignored = /^(?:search|groups|pages|watch|marketplace|events|gaming|messages|photo|photos|reel|reels|stories|login|help|home\.php|settings|friends|notifications)$/i;
+
+  function profileUrl(anchor) {
+    const url = new URL(anchor.href, location.href);
+    if (url.protocol !== 'https:' || !/^(?:[\w-]+\.)*facebook\.com$/i.test(url.hostname)) return null;
+    const path = url.pathname.split('/').filter(Boolean);
+    if (!path.length || ignored.test(path[0])) return null;
+    if (path[0] === 'profile.php' && /^\d+$/.test(url.searchParams.get('id') || '')) {
+      return `https://www.facebook.com/profile.php?id=${url.searchParams.get('id')}`;
+    }
+    if (path.length === 1 && /^[a-z0-9._-]+$/i.test(path[0]) && !/\.php$/i.test(path[0])) {
+      return `https://www.facebook.com/${path[0].toLowerCase()}`;
+    }
+    if (path[0] === 'people' && path.length === 3 && /^\d+$/.test(path[2])) {
+      return `https://www.facebook.com/profile.php?id=${path[2]}`;
+    }
+    return null;
+  }
+
+  const items = new Map();
+  const names = new Map();
+  const nameLinks = new Map();
+  for (const anchor of root.querySelectorAll('a[href]')) {
+    const url = profileUrl(anchor);
+    if (!url) continue;
+    const label = (anchor.innerText || '').trim();
+    if (label && label.length <= 90) {
+      names.set(url, label);
+      if (!anchor.querySelector('img, svg image, [role="img"]')) nameLinks.set(url, anchor);
+    }
+    if (!anchor.querySelector('img, svg image, [role="img"]')) continue;
+    const bounds = anchor.getBoundingClientRect();
+    if (bounds.width < 26 || bounds.height < 26 || items.has(url)) continue;
+    items.set(url, anchor);
+  }
+
+  if (action === 'resultOnly') {
+    if ([...items.keys()].some(url => names.has(url))) return 'found';
+    if (root.querySelector('[role="progressbar"],[aria-busy="true"]')) return 'waiting';
+    return /找不到任何[结結]果|未找到.*结果|没有.*搜索结果|找不到.*結果|no results (found|for)|we didn.t find any results/i.test(root.innerText) ? 'empty' : 'waiting';
+  }
+  if (action === 'labels') {
+    const kept = new Set();
+    for (const record of requestedUrl) {
+      const anchor = nameLinks.get(record.url) || items.get(record.url);
+      if (!anchor) continue;
+      const existing = anchor.nextElementSibling;
+      const badge = existing?.hasAttribute('data-fb-control-update') ? existing : document.createElement('span');
+      badge.setAttribute('data-fb-control-update', '');
+      badge.style.cssText = 'display:inline-block;margin:3px 6px;padding:2px 7px;border-radius:7px;background:#dbeafe;color:#173c6d;font:600 12px/1.4 system-ui,sans-serif;vertical-align:middle;';
+      badge.textContent = record.updated ? `主页更新 · ${record.updated}` : '已检查 · 暂无更新时间';
+      badge.title = record.observedAt ? `检查时显示的时间（${new Date(record.observedAt).toLocaleString()}）` : '';
+      if (badge !== existing) anchor.insertAdjacentElement('afterend', badge);
+      kept.add(badge);
+    }
+    for (const badge of root.querySelectorAll('[data-fb-control-update]')) {
+      if (!kept.has(badge)) badge.remove();
+    }
+    return true;
+  }
+
+  if (action === 'open') {
+    const anchor = items.get(requestedUrl);
+    if (!anchor) return { missing: true };
+    anchor.scrollIntoView({ block: 'center' });
+    const oldTarget = anchor.getAttribute('target');
+    anchor.setAttribute('target', '_self');
+    anchor.click();
+    if (oldTarget === null) anchor.removeAttribute('target');
+    else anchor.setAttribute('target', oldTarget);
+    return { opened: true };
+  }
+
+  const documentScroll = document.scrollingElement || document.documentElement;
+  function nearestScrollContainer(element) {
+    for (let candidate = element; candidate && candidate !== documentScroll; candidate = candidate.parentElement) {
+      if (candidate.clientHeight < 120 || candidate.scrollHeight - candidate.clientHeight <= 8) continue;
+      if (/^(?:auto|scroll|overlay)$/.test(getComputedStyle(candidate).overflowY)) return candidate;
+    }
+    return null;
+  }
+
+  const resultContainers = new Map();
+  for (const anchor of [...items.values()].slice(0, 12)) {
+    const container = nearestScrollContainer(anchor);
+    if (container) resultContainers.set(container, (resultContainers.get(container) || 0) + 1);
+  }
+  const scrolling = [...resultContainers].sort((a, b) => b[1] - a[1])[0]?.[0] ||
+    nearestScrollContainer(root) || nearestScrollContainer(root.querySelector('[role="feed"], [role="list"]')) ||
+    documentScroll;
+  if (action === 'restoreScroll') {
+    const position = Math.min(requestedUrl, scrolling.scrollHeight - scrolling.clientHeight);
+    if (position > scrolling.scrollTop + 8) {
+      scrolling.scrollTo({ top: position, behavior: 'instant' });
+    }
+    return true;
+  }
+  if (action === 'scrollRetry') {
+    scrolling.scrollBy({ top: -Math.min(240, scrolling.clientHeight / 3), behavior: 'instant' });
+    return true;
+  }
+  if (action === 'scroll') {
+    scrolling.scrollBy({ top: Math.max(120, Math.round(scrolling.clientHeight * .85)), behavior: 'instant' });
+    return { position: scrolling.scrollTop, height: scrolling.scrollHeight };
+  }
+
+  function listedLocation(url, avatar) {
+    const label = /(?:^|[\n·•])[^\S\r\n]*(?:目前所在地|所在地區|所在地|所在地区|現居地?|现居地?|居住地|居住在|居住於|居住于|住在|來自|来自|Lives in|Current city|Location|From|Wohnt in|Wohnort)[^\S\r\n]*(?:[:：]\s*|[ \t]+|\r?\n[ \t]*)([^\r\n·•]+)/i;
+    let card = nameLinks.get(url) || avatar;
+    for (let level = 0; card && card !== root && level < 10; level += 1, card = card.parentElement) {
+      const others = [...card.querySelectorAll('a[href]')].some(link => {
+        const other = profileUrl(link);
+        return other && other !== url && items.has(other);
+      });
+      if (others) break;
+      const match = (card.innerText || '').normalize('NFKC').replace(/[\u200b-\u200f\u2066-\u2069\ufeff]/g, '').match(label);
+      if (match) return match[1].trim();
+    }
+    return '';
+  }
+
+  return {
+    candidates: Array.from(items, ([url, anchor]) => ({
+      url,
+      name: names.get(url) || anchor.getAttribute('aria-label') || anchor.querySelector('img')?.alt || '',
+      location: listedLocation(url, anchor)
+    })),
+    position: scrolling.scrollTop,
+    height: scrolling.scrollHeight,
+    viewport: scrolling.clientHeight,
+    nested: scrolling !== documentScroll,
+    atEnd: scrolling.scrollHeight - scrolling.clientHeight - scrolling.scrollTop <= 8,
+    waiting: Boolean(root.querySelector('[role="progressbar"], [aria-busy="true"]'))
+  };
+}
+
+export async function profilePage(action, input = {}) {
+  const root = document.querySelector('[role="main"], main') || document.body;
+  const clean = value => (value || '').replace(/\s+/g, ' ').trim();
+  const headingSelector = 'h1, [role="heading"][aria-level="1"]';
+  const headings = [...root.querySelectorAll(headingSelector)]
+    .filter(element => element.getBoundingClientRect().width > 0 && clean(element.innerText));
+
+  function visible(element) {
+    const bounds = element.getBoundingClientRect();
+    return bounds.width > 0 && bounds.height > 0 &&
+      getComputedStyle(element).visibility !== 'hidden' &&
+      !element.closest('[aria-hidden="true"], [hidden]');
+  }
+
+  function expectedPage() {
+    if (!input.url) return true;
+    const expected = new URL(input.url);
+    return expected.origin === location.origin &&
+      expected.pathname.replace(/\/$/, '') === location.pathname.replace(/\/$/, '') &&
+      expected.searchParams.get('id') === new URL(location.href).searchParams.get('id');
+  }
+
+  const nameElement = headings.find(element => clean(element.innerText) === input.name) || headings[0];
+  const name = clean(nameElement?.innerText);
+  const dialogs = [...document.querySelectorAll('[role="dialog"], [aria-modal="true"]')].filter(visible);
+  const lastDialog = dialogs[dialogs.length - 1];
+  const addLabel = /^(?:添加好友|加好友|加为好友|加為好友|新增好友|Add Friend|Freund(?:in)? hinzufügen|Als Freund(?:in)? hinzufügen)$/i;
+  const sentLabel = /^(?:取消请求|取消好友请求|取消好友邀[请請]|取消邀[请請]|已发送好友请求|(?:好友)?请求已发送|好友请求已送出|已送出交友邀請|Cancel (?:Friend )?Request|Friend Request Sent|Request Sent|Anfrage (?:abbrechen|gesendet)|Freundschaftsanfrage (?:zurückziehen|gesendet))$/i;
+  const labels = element => [clean(element.innerText), clean(element.getAttribute('aria-label'))];
+  const buttonSelector = 'button, [role="button"]';
+  const outsideProfileActions = '[role="dialog"], [role="feed"], [role="article"]';
+  const isSentButton = button => visible(button) && !button.closest(outsideProfileActions) &&
+    [...labels(button), clean(button.getAttribute('title'))].some(label => sentLabel.test(label));
+
+  function rememberFriendClick(button, scope) {
+    const containers = [];
+    for (let parent = button.parentElement; parent && containers.length < 6; parent = parent.parentElement) {
+      if (parent === document.body) break;
+      const controls = [...parent.querySelectorAll(buttonSelector)].filter(visible);
+      if (controls.filter(item => labels(item).some(label => addLabel.test(label))).length !== 1 ||
+        controls.some(isSentButton)) break;
+      const box = button.getBoundingClientRect();
+      const parentBox = parent.getBoundingClientRect();
+      containers.push({ parent, x: box.left - parentBox.left, y: box.top - parentBox.top });
+      if (parent === scope) break;
+    }
+    return { button, containers };
+  }
+
+  function clickedRequestWasSent(click) {
+    if (click.button.isConnected && isSentButton(click.button)) return true;
+    if (click.button.isConnected && visible(click.button) && labels(click.button).some(label => addLabel.test(label))) return false;
+    return click.containers.some(({ parent, x, y }) => {
+      if (!parent.isConnected) return false;
+      const box = parent.getBoundingClientRect();
+      const matches = [...parent.querySelectorAll(buttonSelector)].filter(button => {
+        if (!isSentButton(button)) return false;
+        const target = button.getBoundingClientRect();
+        return Math.abs(target.top - box.top - y) <= 40 && Math.abs(target.left - box.left - x) <= 120;
+      });
+      return matches.length === 1;
+    });
+  }
+
+  function friendControls(allowAlternateHeading) {
+    const profileRoot = document.querySelector('[role="main"], main') || document.body;
+    const names = [input.name, input.resultName].filter(Boolean);
+    const matchesHeading = element => visible(element) &&
+      !element.closest('[role="dialog"], [role="feed"], [role="article"], nav') &&
+      (!names.length || names.includes(clean(element.innerText)));
+    let heading = [...profileRoot.querySelectorAll(headingSelector)].find(matchesHeading);
+    if (!heading && allowAlternateHeading && names.length) {
+      heading = [...profileRoot.querySelectorAll('h2, [role="heading"], span[dir="auto"]')]
+        .filter(matchesHeading)
+        .sort((a, b) => parseFloat(getComputedStyle(b).fontSize) - parseFloat(getComputedStyle(a).fontSize))[0];
+    }
+    if (!heading) return { error: '当前资料页姓名未核对通过。' };
+    const header = heading.getBoundingClientRect();
+    for (let scope = heading.parentElement; scope && scope !== profileRoot && scope !== document.body; scope = scope.parentElement) {
+      const buttons = [...scope.querySelectorAll(buttonSelector)].filter(button => {
+        if (!visible(button) || button.closest('[role="dialog"], [role="feed"], [role="article"], [aria-disabled="true"], [disabled]')) return false;
+        const bounds = button.getBoundingClientRect();
+        return bounds.top >= header.top - 75 && bounds.top <= header.bottom + 190;
+      });
+      if (buttons.some(button => labels(button).some(label => sentLabel.test(label)))) return { sent: true };
+      const targets = buttons.filter(button => labels(button).some(label => addLabel.test(label)));
+      if (targets.length > 1) return { error: '检测到多个添加按钮，请在 Facebook 内手动核对。' };
+      if (targets.length === 1) return { button: targets[0], scope };
+    }
+    return {};
+  }
+
+  function clearReviewBar() {
+    const review = globalThis.fbControlManualReview;
+    review?.controller.abort();
+    review?.stopWatching?.();
+    delete globalThis.fbControlManualReview;
+    clearInterval(globalThis.fbControlReviewCountdown?.timer);
+    delete globalThis.fbControlReviewCountdown;
+    document.querySelector('#fb-control-review-bar')?.remove();
+  }
+
+  function startCountdown(host, caption, feedback, countdown) {
+    caption.textContent = `窗口 ${String(input.slot).padStart(2, '0')} · 好友请求已发送`;
+    const paused = Number.isFinite(countdown.remaining);
+    let notified = false;
+    const update = () => {
+      if (!host.isConnected || !expectedPage()) {
+        clearReviewBar();
+        return;
+      }
+      const remaining = paused ? countdown.remaining : Math.max(0, countdown.deadline - Date.now());
+      const seconds = Math.ceil(remaining / 1000);
+      const message = paused ? `已暂停 · 剩余 ${seconds} 秒`
+        : seconds ? `${seconds} 秒后寻找下一位` : '正在寻找下一位…';
+      if (feedback.textContent !== message) feedback.textContent = message;
+      if (!paused && !seconds && !notified) {
+        notified = true;
+        chrome.runtime.sendMessage({ type: 'manualCooldownElapsed', key: input.key })
+          .catch(() => { if (host.isConnected) feedback.textContent = '寻找下一位时未能联系扩展，请查看中控。'; });
+      }
+    };
+    const timer = paused ? null : setInterval(update, 250);
+    globalThis.fbControlReviewCountdown = { ...countdown, host, key: input.key, timer };
+    update();
+  }
+
+  function profileLocations() {
+    const detailsLabel = /^(?:个人详情|個人詳情|个人详细信息|個人詳細資料|Intro|Details|Steckbrief)$/i;
+    const currentLabel = /^(?:(?:目前所在地|所在地区|所在地|現居地?|现居地?|居住地|住在)|(?:Lives in|Current city|Wohnt in|Wohnort)(?=\s|[:：]|$))\s*[:：]?\s*/i;
+    const hometownLabel = /^(?:(?:来自|來自|家乡|家鄉|故乡|故鄉)|(?:From|Hometown|Kommt aus|Heimatort)(?=\s|[:：]|$))\s*[:：]?\s*/i;
+    const unrelatedLabel = /^(?:工作(?:单位|單位|于|於)|就读|就讀|在.+工作|毕业|畢業|Works? at\b|Studied at\b|Went to\b|Schule\b|Arbeitet bei\b)/i;
+    const outsideDetails = '[role="dialog"], [role="feed"], [role="article"], article, nav';
+    const fieldText = value => clean((value || '').normalize('NFKC').replace(/[\u200b-\u200f\u2066-\u2069\ufeff]/g, ''));
+    const lines = element => (element.innerText || '').split(/[\r\n]+/).map(fieldText).filter(Boolean);
+    const fields = { currentCity: '', hometown: '' };
+
+    function displayed(element) {
+      const bounds = element.getBoundingClientRect();
+      if (bounds.width <= 0 || bounds.height <= 0 || getComputedStyle(element).visibility === 'hidden' ||
+          element.closest(`[hidden], ${outsideDetails}`)) return false;
+      const hidden = element.closest('[aria-hidden="true"]');
+      // The details dialog can hide the whole profile from assistive technology while leaving it rendered.
+      return !hidden || hidden.contains(root);
+    }
+
+    function valueFromRow(row, label) {
+      const parts = lines(row);
+      const prefix = parts[0]?.match(label)?.[0];
+      if (!prefix || parts.length > 2) return '';
+      const inline = fieldText(parts[0].slice(prefix.length));
+      if (inline && parts.length === 1) return inline;
+      if (inline || parts.length !== 2 || [currentLabel, hometownLabel, unrelatedLabel].some(pattern => pattern.test(parts[1]))) return '';
+      const sameValue = element => displayed(element) && fieldText(element.innerText) === parts[1];
+      if (row.matches('li, [role="listitem"]') || [...row.querySelectorAll('a[href]')].some(sameValue)) return parts[1];
+      const children = [...row.children].filter(element => displayed(element) && fieldText(element.innerText));
+      if (children.length === 2 && !fieldText(children[0].innerText).replace(label, '') && sameValue(children[1])) return parts[1];
+      return '';
+    }
+
+    const title = [...root.querySelectorAll('h2, h3, [role="heading"], strong, b, span, div, p')]
+      .find(element => detailsLabel.test(fieldText(element.innerText)) && displayed(element));
+    for (let card = title?.parentElement, level = 0; card && card !== root && level < 8; card = card.parentElement, level += 1) {
+      if (!displayed(card) || card.querySelector(outsideDetails) || lines(card).length > 45) break;
+      const rows = [...card.querySelectorAll('li, [role="listitem"], div, p, span')].filter(displayed);
+      for (const [field, label] of [['currentCity', currentLabel], ['hometown', hometownLabel]]) {
+        if (fields[field]) continue;
+        for (const row of rows) {
+          const value = valueFromRow(row, label);
+          if (!value || value.length > 200 || unrelatedLabel.test(value)) continue;
+          fields[field] = value;
+          break;
+        }
+      }
+      if (fields.currentCity && fields.hometown) break;
+    }
+    // The title and its location rows can be rendered in separate cards.
+    if (!fields.currentCity || !fields.hometown) {
+      const rows = [...root.querySelectorAll('li, [role="listitem"], p, span, div')]
+        .filter(row => row.children.length <= 3 && displayed(row) && !row.closest('aside, [role="complementary"]'));
+      for (const [field, label] of [['currentCity', currentLabel], ['hometown', hometownLabel]]) {
+        if (fields[field]) continue;
+        for (const row of rows) {
+          const value = valueFromRow(row, label);
+          if (!value || value.length > 120 || unrelatedLabel.test(value)) continue;
+          fields[field] = value;
+          break;
+        }
+      }
+    }
+    return fields;
+  }
+
+  if (action === 'identify') {
+    return { name, canonical: document.querySelector('link[rel="canonical"]')?.href || '', url: location.href, ...profileLocations() };
+  }
+
+  if (action === 'clearBar') {
+    clearReviewBar();
+    return true;
+  }
+
+  if (!expectedPage()) {
+    if (input.key && (globalThis.fbControlManualReview?.key === input.key ||
+      globalThis.fbControlReviewCountdown?.key === input.key)) clearReviewBar();
+    return { changed: true };
+  }
+  if (action === 'locations') return profileLocations();
+
+  if (action === 'markWindow') {
+    if (!/^FBReview-[0-9a-f]{32}$/.test(input.marker || '')) return false;
+    globalThis.fbControlPreviousTitle = { marker: input.marker, title: document.title };
+    document.title = input.marker;
+    return true;
+  }
+  if (action === 'restoreWindowTitle') {
+    const previous = globalThis.fbControlPreviousTitle;
+    if (previous?.marker === input.marker) {
+      if (document.title === previous.marker) document.title = previous.title;
+      delete globalThis.fbControlPreviousTitle;
+    }
+    return true;
+  }
+
+  if (action === 'read') {
+    const label = /(?:个人主页更新时间|个人主页更新于|個人主頁更新於|個人檔案更新(?:於|時間)|Profile (?:was )?updated(?: on)?|Profil aktualisiert(?: am| vor)?)/i;
+    const joined = /(?:开始使用\s*Facebook|開始使用\s*Facebook|加入\s*Facebook|Joined Facebook|Bei Facebook seit|Seit .+ auf Facebook)(?:\s|[:：]|$)/i;
+    let missingUpdate = false;
+    for (const dialog of dialogs) {
+      const lines = (dialog.innerText || '').split(/[\r\n]+/).map(clean).filter(Boolean);
+      for (let index = 0; index < lines.length; index += 1) {
+        const match = lines[index].match(label);
+        if (!match) continue;
+        const value = lines[index].slice(match.index + match[0].length).replace(/^[\s:：·–-]+/, '');
+        return { updated: value || lines[index + 1] || '', dialog: true };
+      }
+      const loading = dialog.matches('[aria-busy="true"]') ||
+        [...dialog.querySelectorAll('[role="progressbar"], [aria-busy="true"]')].some(visible);
+      if (!loading && lines.some(line => joined.test(line))) missingUpdate = true;
+    }
+    return { dialog: Boolean(lastDialog), missingUpdate };
+  }
+
+  if (action === 'openDetails') {
+    if (lastDialog) return { opened: true };
+    const expectedNames = [input.name, input.resultName].filter(Boolean);
+    const normalize = value => clean(value).normalize('NFKC').toLowerCase();
+    const candidates = [];
+    for (const element of document.querySelectorAll('h1, h2, [role="heading"], span[dir="auto"], strong, div[role="button"], a')) {
+      if (element.closest('nav, form, [role="banner"], [role="feed"], [role="article"]') || !visible(element)) continue;
+      const text = clean(element.innerText || element.textContent);
+      const size = Number.parseFloat(getComputedStyle(element).fontSize);
+      const bounds = element.getBoundingClientRect();
+      if (!text || text.length > 80 || bounds.width <= 20 || bounds.height <= 10 || size < 18) continue;
+      const exact = expectedNames.some(expected => normalize(expected) === normalize(text));
+      if (!exact && (bounds.top <= 60 || bounds.top >= 650 || size < 24 ||
+          /好友|简介|照片|搜索结果|facebook|followers|friends/i.test(text))) continue;
+      candidates.push({ element, score: (exact ? 1000 : 0) + size });
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    const target = candidates[0]?.element;
+    if (!target) return { missing: true };
+    target.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
+    await new Promise(resolve => setTimeout(resolve, 250));
+    if (!expectedPage() || !target.isConnected) return { changed: true };
+    const bounds = target.getBoundingClientRect();
+    const clientX = bounds.left + bounds.width / 2;
+    const clientY = bounds.top + bounds.height / 2;
+    const hit = document.elementFromPoint(clientX, clientY);
+    const element = hit && (target.contains(hit) || hit.contains(target)) ? hit : target;
+    const opts = { bubbles: true, cancelable: true, composed: true, clientX, clientY, button: 0, view: window };
+    element.dispatchEvent(new PointerEvent('pointerdown', { ...opts, pointerId: 1, pointerType: 'mouse', isPrimary: true, buttons: 1 }));
+    element.dispatchEvent(new MouseEvent('mousedown', { ...opts, buttons: 1 }));
+    element.dispatchEvent(new PointerEvent('pointerup', { ...opts, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+    element.dispatchEvent(new MouseEvent('mouseup', opts));
+    element.dispatchEvent(new MouseEvent('click', opts));
+    return { opened: true };
+  }
+
+  if (action === 'showBar') {
+    const countdown = input.countdown;
+    const currentCountdown = globalThis.fbControlReviewCountdown;
+    if (countdown && currentCountdown?.key === input.key && currentCountdown.host.isConnected &&
+      currentCountdown.deadline === countdown.deadline && currentCountdown.remaining === countdown.remaining) return true;
+    const watch = globalThis.fbControlManualReview;
+    if (input.watchManualAdd && watch?.key === input.key && watch.host.isConnected && !watch.controller.signal.aborted) return true;
+    clearReviewBar();
+    const host = document.createElement('div');
+    host.id = 'fb-control-review-bar';
+    host.style.cssText = 'position:fixed!important;inset:10px 12px auto auto!important;z-index:2147483647!important;';
+    const shadow = host.attachShadow({ mode: 'closed' });
+    const bar = document.createElement('div');
+    bar.style.cssText = 'font:600 13px/1.4 system-ui,sans-serif;background:#fff;color:#202828;padding:9px;border:1px solid #c7d1c8;border-radius:9px;box-shadow:0 4px 22px #171d2028;display:flex;align-items:center;gap:8px;';
+    const caption = document.createElement('span');
+    caption.textContent = `窗口 ${String(input.slot).padStart(2, '0')} · 人工审核`;
+    const feedback = document.createElement('span');
+    feedback.setAttribute('role', 'status');
+    bar.append(caption);
+    if (countdown) {
+      bar.append(feedback);
+      shadow.append(bar);
+      document.documentElement.append(host);
+      startCountdown(host, caption, feedback, countdown);
+      return true;
+    }
+    const buttons = [];
+    for (const [type, label] of [['skip', '跳过 / 下一位'], ['add', '添加好友']]) {
+      if (type === 'add' && !input.canAdd) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.style.cssText = `font:inherit;cursor:pointer;border:0;border-radius:5px;padding:6px 9px;background:${type === 'add' ? '#145747;color:white' : '#e7eee7;color:#1a322c'};`;
+      button.addEventListener('click', async event => {
+        if (!event.isTrusted) return;
+        if (type === 'add' && !window.confirm(`为当前用户「${input.name}」发送好友请求？`)) return;
+        buttons.forEach(item => { item.disabled = true; });
+        try {
+          const reply = await chrome.runtime.sendMessage({ type: 'quickReview', action: type, key: input.key });
+          feedback.textContent = reply?.error || '';
+        } catch {
+          feedback.textContent = '请在中控台操作。';
+        } finally {
+          buttons.forEach(item => { item.disabled = false; });
+        }
+      });
+      buttons.push(button);
+      bar.append(button);
+    }
+    bar.append(feedback);
+    shadow.append(bar);
+    document.documentElement.append(host);
+    if (input.watchManualAdd && input.url && input.key) {
+      const controller = new AbortController();
+      const review = { key: input.key, host, controller, click: null, stopWatching: null };
+      globalThis.fbControlManualReview = review;
+      const initial = friendControls(true);
+      if (initial.button) review.initialControl = rememberFriendClick(initial.button, initial.scope);
+      window.addEventListener('click', event => {
+        if (!host.isConnected || !expectedPage()) {
+          clearReviewBar();
+          return;
+        }
+        if (!event.isTrusted) return;
+        const { button, scope } = friendControls(true);
+        if (!button || !event.composedPath().includes(button)) return;
+        review.stopWatching?.();
+        review.click = rememberFriendClick(button, scope);
+        feedback.textContent = '等待 Facebook 确认发送…';
+        let notifying = false;
+        const checkSent = async () => {
+          if (!host.isConnected || !expectedPage()) {
+            review.stopWatching?.();
+            return;
+          }
+          if (notifying || !clickedRequestWasSent(review.click)) return;
+          notifying = true;
+          feedback.textContent = 'Facebook 已显示请求发送，正在启动倒计时…';
+          try {
+            const reply = await chrome.runtime.sendMessage({ type: 'manualFriendSent', key: input.key });
+            if (reply?.ok) {
+              review.stopWatching?.();
+              if (host.isConnected && expectedPage() && Number.isFinite(reply.deadline)) {
+                controller.abort();
+                buttons.forEach(button => button.remove());
+                startCountdown(host, caption, feedback, { deadline: reply.deadline });
+              }
+              return;
+            }
+            if (host.isConnected) feedback.textContent = '已发送，但当前审核任务未接收确认。请查看中控。';
+            review.stopWatching?.();
+          } catch {
+            if (host.isConnected) feedback.textContent = '已发送，正在重试联系扩展…';
+            notifying = false;
+          }
+        };
+        const observer = new MutationObserver(() => { if (!notifying) void checkSent(); });
+        observer.observe(document.documentElement, {
+          subtree: true, childList: true, characterData: true, attributes: true,
+          attributeFilter: ['aria-label', 'aria-hidden', 'title', 'hidden']
+        });
+        const fallback = setInterval(checkSent, 1000);
+        const expires = setTimeout(() => {
+          review.stopWatching?.();
+          if (host.isConnected) feedback.textContent = '等待确认超时。请在中控检查当前状态。';
+        }, 60000);
+        review.stopWatching = () => {
+          observer.disconnect();
+          clearInterval(fallback);
+          clearTimeout(expires);
+          review.stopWatching = null;
+        };
+      }, { capture: true, signal: controller.signal });
+    }
+    return true;
+  }
+
+  if (action === 'add' || action === 'sent' || action === 'closeDetails') {
+    if (action === 'closeDetails' && (!lastDialog ||
+      !/(?:个人主页更新时间|个人主页更新于|個人主頁更新於|個人檔案更新(?:於|時間)|Profile (?:was )?updated(?: on)?|Profil aktualisiert(?: am| vor)?)/i.test(lastDialog.innerText))) return false;
+    if (lastDialog && (action === 'add' || action === 'closeDetails')) {
+      const closeLabel = /^(?:Close(?: dialog)?|Schließen|关闭(?:弹窗|对话框)?|關閉(?:視窗|對話框)?)$/i;
+      const close = [...lastDialog.querySelectorAll('button, [role="button"]')]
+        .filter(visible);
+      const labelled = close.find(button => [...labels(button), clean(button.title)].some(label => closeLabel.test(label)));
+      const dialogBounds = lastDialog.getBoundingClientRect();
+      const corner = close.filter(button => {
+        const bounds = button.getBoundingClientRect();
+        return Math.abs(bounds.right - dialogBounds.right) <= 32 &&
+          Math.abs(bounds.top - dialogBounds.top) <= 32 && bounds.width <= 64 && bounds.height <= 64;
+      });
+      const closeButton = labelled || (action === 'closeDetails' && corner.length === 1 ? corner[0] : null);
+      if (!closeButton) return { error: '请手动关闭资料弹窗，然后再试。' };
+      closeButton.click();
+      return { closedDialog: true };
+    }
+    let manualClicked = false;
+    if (action === 'sent') {
+      if (input.watchManualAdd) {
+        const watch = globalThis.fbControlManualReview;
+        if (watch?.key !== input.key || !watch.host.isConnected || watch.controller.signal.aborted) {
+          return { watchMissing: true };
+        }
+        manualClicked = Boolean(watch.click);
+        if (!lastDialog && watch.initialControl && clickedRequestWasSent(watch.initialControl)) {
+          return { sent: true, manualClicked: true };
+        }
+        if (!watch.initialControl && !lastDialog) {
+          const current = friendControls(true);
+          if (current.button) watch.initialControl = rememberFriendClick(current.button, current.scope);
+        }
+        if (watch.click) {
+          if (clickedRequestWasSent(watch.click)) return { sent: true, manualClicked };
+          return lastDialog ? { dialog: true, manualClicked } : { sent: false, manualClicked };
+        }
+      }
+      if (lastDialog) return { dialog: true, manualClicked };
+    }
+    const { button, sent, error } = friendControls(action === 'sent' && Boolean(input.url));
+    if (sent || error) return sent ? { sent: true, manualClicked } : { error, manualClicked };
+    if (button) {
+      if (input.checkOnly || action === 'sent') return { ready: true, manualClicked };
+      button.click();
+      return { clicked: true };
+    }
+    return action === 'sent' ? { sent: false, manualClicked } : { error: '资料页头部没有可确认的添加好友按钮。' };
+  }
+
+  return null;
+}
+

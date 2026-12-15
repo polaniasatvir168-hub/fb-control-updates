@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "FB 多窗口中控连接器",
+  "version": "1.6.6",
+  "description": "绑定本地中控的窗口编号，并在人工确认下处理 Facebook 人员搜索结果。",
+  "minimum_chrome_version": "120",
+  "permissions": ["tabs", "storage", "scripting", "alarms", "system.display", "webNavigation", "debugger"],
+  "host_permissions": [
+    "http://127.0.0.1:8765/*",
+    "https://facebook.com/*",
+    "https://*.facebook.com/*"
+  ],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "绑定 FB 中控窗口", "default_popup": "popup.html" }
+}
+
+
