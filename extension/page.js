@@ -127,7 +127,8 @@ export function searchPage(action, requestedUrl) {
     candidates: Array.from(items, ([url, anchor]) => ({
       url,
       name: names.get(url) || anchor.getAttribute('aria-label') || anchor.querySelector('img')?.alt || '',
-      location: listedLocation(url, anchor)
+      location: listedLocation(url, anchor),
+      avatar: anchor.querySelector('img')?.currentSrc || anchor.querySelector('img')?.src || ''
     })),
     position: scrolling.scrollTop,
     height: scrolling.scrollHeight,

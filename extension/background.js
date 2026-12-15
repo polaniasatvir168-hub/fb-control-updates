@@ -378,6 +378,55 @@ async function nextGroup(binding) {
   setState(binding, 'running', '正在搜索 ' + choice.name + ' · ' + choice.city);
 }
 
+
+// Avatar screening (v1.6.17): local recognition in an offscreen document.
+// Returns true only for a clearly adult male avatar; any failure passes.
+const avatarCache = new Map();
+let avatarDocReady = null;
+function ensureAvatarDoc() {
+  avatarDocReady ??= (async () => {
+    const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
+    if (!contexts.length) {
+      await chrome.offscreen.createDocument({
+        url: 'avatar.html',
+        reasons: ['BLOBS', 'DOM_SCRAPING'],
+        justification: '本地识别搜索结果头像，屏蔽成年男性头像，不上传图片。'
+      });
+    }
+  })().catch(error => { avatarDocReady = null; throw error; });
+  return avatarDocReady;
+}
+async function avatarBlocked(candidate) {
+  const url = candidate.avatar;
+  if (!url || !/^https:\/\//.test(url)) return false;
+  if (avatarCache.has(url)) return avatarCache.get(url);
+  let blocked = false;
+  try {
+    const reply = await Promise.race([
+      (async () => {
+        const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
+        if (!response.ok) return null;
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (!bytes.length || bytes.length > 2 * 1024 * 1024) return null;
+        let binary = '';
+        for (let start = 0; start < bytes.length; start += 16384) {
+          binary += String.fromCharCode(...bytes.subarray(start, start + 16384));
+        }
+        const mime = response.headers.get('Content-Type')?.split(';')[0] || 'image/jpeg';
+        await ensureAvatarDoc();
+        return chrome.runtime.sendMessage({ type: 'avatarCheck', dataUrl: `data:${mime};base64,${btoa(binary)}` });
+      })(),
+      new Promise(resolve => setTimeout(() => resolve(null), 3000))
+    ]);
+    blocked = reply?.blocked === true;
+  } catch {
+    blocked = false;
+  }
+  if (avatarCache.size >= 500) avatarCache.clear();
+  avatarCache.set(url, blocked);
+  return blocked;
+}
+
 async function scan(binding) {
   const { data } = binding;
   const { task, state } = data;
@@ -409,6 +458,14 @@ async function scan(binding) {
       task.regionSkipped = (task.regionSkipped || 0) + 1;
       state.regionSkipped = task.regionSkipped;
       setState(binding, 'running', `地区跳过 ${task.regionSkipped} 人 · ${candidate.name || '当前用户'} · ${candidate.location}`);
+      return;
+    }
+    if (task.config.avatarBlock !== false && await avatarBlocked(candidate)) {
+      task.seen.push(candidate.url);
+      delete busy[candidate.url];
+      task.avatarSkipped = (task.avatarSkipped || 0) + 1;
+      state.avatarSkipped = task.avatarSkipped;
+      setState(binding, 'running', `头像屏蔽：成年男性 ${task.avatarSkipped} 人 · ${candidate.name || '当前用户'}`);
       return;
     }
     const { claimed, reason } = await api(binding, 'claim', { url: candidate.url });
@@ -944,7 +1001,7 @@ async function refresh(binding) {
     if (binding.browseOnly && !data.post) {
       data.browseSince ||= now();
       try { await driveBrowse(binding, save); }
-      catch (error) { data.state.message = '仅浏览 v1.6.6 · ' + error.message; }
+      catch (error) { data.state.message = '仅浏览 v1.6.7 · ' + error.message; }
       await save(binding);
       return;
     }
