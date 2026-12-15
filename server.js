@@ -9,8 +9,9 @@ const { spawn } = require('node:child_process');
 const { createPosting } = require('./posting');
 const { MODES, MODE_NAMES, isMode, inferMode, normalizeTimerMode, browsingFlag, newsMode } = require('./modes');
 const { createUpdater } = require('./updater');
-const DASHBOARD_VERSION = '1.6.26';
+const DASHBOARD_VERSION = '1.6.27';
 const weather = require('./weather').createWeather();
+const tools = require('./tools').createTools();
 
 const port = Number(process.env.FB_CONTROL_PORT || 8765);
 const host = '127.0.0.1';
@@ -56,7 +57,7 @@ const staticFiles = {
 '/key11.png':['key11.png','image/png'],
 '/key12.png':['key12.png','image/png'],
 '/gallery.png':['gallery.png','image/png'],
-'/skins.css':['skins.css','text/css'],'/skins.js':['skins.js','text/javascript'],
+'/skins.css':['skins.css','text/css'],'/skins.js':['skins.js','text/javascript'],'/tools.js':['tools.js','text/javascript; charset=utf-8'],
 
 
 
@@ -863,7 +864,7 @@ function getStatus() {
       clientVersion: slot.clientVersion || null,
       capabilities: slot.capabilities || [],
       news:news.view(slot.slot), posting: posting.view(slot.slot),
-      mode: getMode(slot.slot),
+      mode: getMode(slot.slot), note: typeof saved.windowNotes?.[slot.slot] === 'string' ? saved.windowNotes[slot.slot] : '',
       browseOnly: saved.browsing?.[slot.slot] === true,
       pending: slot.command?.expires > Date.now() ? slot.command.type : null
     })),
@@ -952,9 +953,21 @@ async function route(req, res) {
     reply(res, await weather.get());
     return;
   }
+  if (req.method === 'GET' && pathname === '/api/tools') {
+    reply(res, await tools.get());
+    return;
+  }
   if (req.method !== 'POST') throw new RequestError('找不到请求的功能。', 404);
   const body = await readBody(req);
-  if (pathname === '/api/pairing-slots') {
+  if (pathname === '/api/window-note') {
+    const slot = getSlot(body.slot);
+    if (typeof body.note !== 'string') throw new RequestError('备注名须是文字。');
+    const note = body.note.trim().slice(0, 30);
+    const windowNotes = { ...saved.windowNotes };
+    if (note) windowNotes[slot.slot] = note; else delete windowNotes[slot.slot];
+    updateSaved({ windowNotes });
+    reply(res, { ok: true, slot: slot.slot, note });
+  } else if (pathname === '/api/pairing-slots') {
     reply(res, { slots: slots.map(slot => {
       const client = bindingRecord(slot.slot)?.clientId;
       return { slot: slot.slot, status: !client ? 'available' : online(slot) ? 'online' :

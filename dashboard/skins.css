@@ -106,3 +106,51 @@ dialog{filter:brightness(var(--dashboard-brightness,1))}
 .brightness-label{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--ink);white-space:nowrap}
 .brightness-label input[type="range"]{width:90px;accent-color:var(--accent);cursor:pointer}
 #brightness-value{min-width:38px;text-align:left;cursor:pointer;user-select:none}
+
+/* MY small tools (v1.6.27) + font size + window notes */
+body{zoom:var(--dashboard-font-scale,1)}
+.window-note{font-size:12px;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel));border-radius:6px;padding:1px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+.window-note[hidden]{display:none}
+.my-box{width:min(980px,94vw);max-height:92vh;overflow:auto}
+.my-password-box{width:min(340px,92vw)}
+.my-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.my-head h2{margin:0}
+.my-head-actions{display:inline-flex;gap:8px;align-items:center}
+.my-head-actions form{margin:0}
+.my-error{color:#dc2626!important;font-weight:650}
+.my-ticker{overflow:hidden;white-space:nowrap;border:1px solid var(--edge);border-radius:8px;padding:6px 0;margin:10px 0;background:var(--bg)}
+.my-ticker-track{display:inline-block;padding-left:100%;animation:my-ticker-scroll 90s linear infinite}
+.my-ticker:hover .my-ticker-track{animation-play-state:paused}
+.my-ticker a{color:var(--ink);text-decoration:none}
+.my-ticker a:hover{color:var(--accent);text-decoration:underline}
+.my-ticker-sep{margin:0 14px;color:var(--sub)}
+@keyframes my-ticker-scroll{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+.my-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.my-card{border:1px solid var(--edge);border-radius:12px;padding:12px 14px;background:var(--panel);color:var(--ink)}
+.my-card.my-wide{grid-column:1/-1}
+.my-card h3{margin:0 0 8px;font-size:15px;color:var(--accent)}
+.my-card h3 small{color:var(--sub);font-weight:500;font-size:11px}
+.my-card p{margin:6px 0}
+.my-big{font-size:16px;font-weight:650;color:var(--ink)!important}
+.my-hint{font-size:12px;color:var(--sub)!important}
+.my-chips{display:flex;flex-wrap:wrap;gap:6px}
+.my-chip{border:1px solid var(--edge);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--ink)}
+.my-chip small{color:var(--sub)}
+.my-yi{color:#16a34a;font-weight:650}
+.my-ji{color:#dc2626;font-weight:650}
+.my-fx-grid,.my-crypto-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.my-fx-item,.my-crypto-item{border:1px solid var(--edge);border-radius:8px;padding:7px 10px;font-size:13px;color:var(--ink)}
+.my-up{color:#16a34a;font-weight:700}
+.my-down{color:#dc2626;font-weight:700}
+.my-notes-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.my-note-item{display:flex;align-items:center;gap:7px;font-weight:700;color:var(--accent)}
+.my-note-item input{flex:1;min-width:0;padding:6px 8px}
+.my-font-label{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink)}
+.my-font-label input[type="range"]{width:150px;accent-color:var(--accent);cursor:pointer}
+#my-font-value{min-width:42px;cursor:pointer;user-select:none}
+.my-typing-text{font-size:16px;line-height:1.7;color:var(--ink)!important;border:1px dashed var(--edge);border-radius:8px;padding:10px 12px}
+#my-typing-input{width:100%;box-sizing:border-box;padding:9px 11px;font:inherit}
+.my-row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+#my-joke,#my-riddle{font-size:15px;color:var(--ink)!important;min-height:44px}
+#my-riddle-answer{font-weight:700;color:var(--accent)!important}
+#my-open{font-weight:800;letter-spacing:.06em}

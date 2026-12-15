@@ -479,6 +479,8 @@ function updateCard({ info, nodes }, [activity, activityLabel]) {
   nodes.element.dataset.activity = activity;
   nodes.element.classList.toggle('hit', hit);
   nodes.chip.textContent = activityLabel || labels[status] || status;
+  const noteNode = nodes.element.querySelector('.window-note');
+  if (noteNode) { noteNode.textContent = info.note || ''; noteNode.hidden = !info.note; }
   nodes.checked.textContent = count(state?.checked);
   nodes.hits.textContent = count(state?.hits);
   nodes.selection.checked = selected.has(slot);

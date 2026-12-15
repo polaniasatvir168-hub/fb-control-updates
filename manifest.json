@@ -1,22 +1,30 @@
 {
-  "version": "1.6.26",
-  "notes": "新增中控亮度调节：顶栏拖滑杆 40%-100%，太亮就调暗；扩展不用更新",
+  "version": "1.6.27",
+  "notes": "新增 MY 小工具：顶栏 MY 密码打开，含窗口备注名、字体大小、全球汇率、加密货币涨幅、金价白银、慕尼黑油价、农历节假日黄历、新闻头条、日出日落空气、打字测试、笑话、脑筋急转弯、今日计数；扩展不用更新",
   "files": [
     {
       "path": "server.js",
-      "sha256": "9aec1c3e9996547431f06da73c00fde12e7176051ccc70eb7d5c4b886a4e4369"
+      "sha256": "a2b88e5461e9ddfd4877487ea120f98c316323e3531cb3f461a0f161b6dcc555"
     },
     {
-      "path": "dashboard/app.js",
-      "sha256": "c76e727b473c37b9a22cbb1b0ece98a17fdbfd42601c7d48f9d94d48c183fa63"
+      "path": "tools.js",
+      "sha256": "9807657cfa29f2c28f36232c8cd436bec90d59a2a865e22dc3ccc258b1bf27f9"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "247112dc3004830330eae3b206c2da93b3bf77b75139eac05c89b0d743fa04f5"
+      "sha256": "c02580373d4b7c04f228956d1a9debb0f43eaefc77c5aea0c0ef485dbab98b08"
+    },
+    {
+      "path": "dashboard/app.js",
+      "sha256": "367c09e0ed218ec9a8f11e08f4ae75f4730685f03b8b4980edeaaadd6a02ff38"
+    },
+    {
+      "path": "dashboard/tools.js",
+      "sha256": "e2655d85f042bada7cf97ed6486fcf0bf8bc24a9541a8a0d29a7abef7415d8d2"
     },
     {
       "path": "dashboard/skins.css",
-      "sha256": "35ec93d1382e4b5cb456d8cd5ddaa6a88e00ff080b7ce4a79658dc849ef3d909"
+      "sha256": "ee91b343a09f895c8307937afeb92119ddf5805a8e1062cb7c27190ea6755fab"
     }
   ]
 }

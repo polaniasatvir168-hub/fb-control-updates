@@ -4,18 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FB 窗口中控</title>
-  <script>try{var _p=localStorage.getItem('dashboardPalette');var _m={iris:'violet',mint:'tealgray',rose:'brick',ocean:'deepblue',amber:'ink'};if(_m[_p])_p=_m[_p];document.documentElement.dataset.palette=['white','deepblue','ink','forest','sakura','cream','violet','tealgray','brick','slate'].includes(_p)?_p:'white'}catch(e){document.documentElement.dataset.palette='white'}try{var _b=parseInt(localStorage.getItem('dashboardBrightness'),10);if(!isFinite(_b))_b=100;_b=Math.min(100,Math.max(40,_b));document.documentElement.style.setProperty('--dashboard-brightness',String(_b/100));document.documentElement.style.setProperty('--dashboard-dim',String((100-_b)/100));document.documentElement.dataset.brightness=String(_b)}catch(e){}</script>
+  <script>try{var _p=localStorage.getItem('dashboardPalette');var _m={iris:'violet',mint:'tealgray',rose:'brick',ocean:'deepblue',amber:'ink'};if(_m[_p])_p=_m[_p];document.documentElement.dataset.palette=['white','deepblue','ink','forest','sakura','cream','violet','tealgray','brick','slate'].includes(_p)?_p:'white'}catch(e){document.documentElement.dataset.palette='white'}try{var _b=parseInt(localStorage.getItem('dashboardBrightness'),10);if(!isFinite(_b))_b=100;_b=Math.min(100,Math.max(40,_b));document.documentElement.style.setProperty('--dashboard-brightness',String(_b/100));document.documentElement.style.setProperty('--dashboard-dim',String((100-_b)/100));document.documentElement.dataset.brightness=String(_b)}catch(e){}try{var _f=parseInt(localStorage.getItem('dashboardFontScale'),10);if(!isFinite(_f))_f=100;_f=Math.min(130,Math.max(90,_f));document.documentElement.style.setProperty('--dashboard-font-scale',String(_f/100));document.documentElement.dataset.fontScale=String(_f)}catch(e){}</script>
 <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
+  <script src="/tools.js" defer></script>
 <link rel="stylesheet" href="/skins.css"><script defer src="/anchors.js"></script><script defer src="/effects.js"></script><script defer src="/skins.js"></script></head>
 <body>
   <div id="brightness-overlay" aria-hidden="true"></div>
   <header class="app-header">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      <h1>FB 窗口中控 1.6.26</h1>
+      <h1>FB 窗口中控 1.6.27</h1>
     </div>
-    <div class="header-tools"><a href="/license" target="_blank" rel="noopener" id="license-clock">正在检查授权</a><label class="palette-label">配色 <select id="palette" aria-label="界面配色"><option value="white">⚪ 清爽白</option><option value="deepblue">🔵 深海蓝</option><option value="ink">⚫ 墨黑</option><option value="forest">🟢 森林绿</option><option value="sakura">🌸 樱花粉</option><option value="cream">🟠 暖米色</option><option value="violet">🟣 紫夜</option><option value="tealgray">🩵 青灰</option><option value="brick">🟤 砖红</option><option value="slate">⚪ 石板灰</option></select></label><label class="brightness-label" title="中控亮度，双击百分比恢复 100%">🌙 <input type="range" id="brightness" min="40" max="100" step="1" value="100" aria-label="中控亮度"> ☀️ <span id="brightness-value">100%</span></label><button class="button compact" id="health">一键体检</button><button class="button compact" id="check-update">检查更新<span class="update-badge" id="update-badge" hidden aria-label="有新版本"></span></button><button class="button compact" id="plans">定时任务</button>
+    <div class="header-tools"><a href="/license" target="_blank" rel="noopener" id="license-clock">正在检查授权</a><label class="palette-label">配色 <select id="palette" aria-label="界面配色"><option value="white">⚪ 清爽白</option><option value="deepblue">🔵 深海蓝</option><option value="ink">⚫ 墨黑</option><option value="forest">🟢 森林绿</option><option value="sakura">🌸 樱花粉</option><option value="cream">🟠 暖米色</option><option value="violet">🟣 紫夜</option><option value="tealgray">🩵 青灰</option><option value="brick">🟤 砖红</option><option value="slate">⚪ 石板灰</option></select></label><label class="brightness-label" title="中控亮度，双击百分比恢复 100%">🌙 <input type="range" id="brightness" min="40" max="100" step="1" value="100" aria-label="中控亮度"> ☀️ <span id="brightness-value">100%</span></label><button class="button compact" id="my-open" title="MY 小工具">MY</button><button class="button compact" id="health">一键体检</button><button class="button compact" id="check-update">检查更新<span class="update-badge" id="update-badge" hidden aria-label="有新版本"></span></button><button class="button compact" id="plans">定时任务</button>
       <div class="connection" id="connection" role="status"><span class="dot"></span>连接中控服务…</div>
       <button type="button" class="button compact" id="reload-dashboard">刷新中控页面</button>
       <button type="button" class="button compact" id="unbind-all" disabled>解除所有绑定</button>
@@ -158,7 +159,7 @@
     <article class="card">
       <header class="card-header">
         <span class="window-number"></span>
-        <h3></h3>
+        <h3></h3><span class="window-note" hidden></span>
         <span class="status-chip"><i class="dot" aria-hidden="true"></i><span></span></span>
         <input type="checkbox" class="slot-select">
       </header>
@@ -304,9 +305,9 @@
       <form method="dialog"><button class="button">关闭</button></form>
     </div>
   </dialog>
-<dialog id="diagnosis" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>窗口体检 · 中控 1.6.26 / 扩展 1.6.12</h2><p>版本不一致时，请在相应浏览器的扩展管理页重新加载新版连接器。</p><table><thead><tr><th>窗口</th><th>扩展</th><th>检查结果</th><th>图片目录</th></tr></thead><tbody></tbody></table></dialog>
+<dialog id="diagnosis" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>窗口体检 · 中控 1.6.27 / 扩展 1.6.12</h2><p>版本不一致时，请在相应浏览器的扩展管理页重新加载新版连接器。</p><table><thead><tr><th>窗口</th><th>扩展</th><th>检查结果</th><th>图片目录</th></tr></thead><tbody></tbody></table></dialog>
 <dialog id="update-dialog" class="tools-box"><form method="dialog"><button class="button">关闭</button></form><h2>中控更新</h2>
-<p>当前版本：<strong id="update-current">1.6.26</strong>。更新文件放在公开 GitHub 仓库，点「检查更新」后如有新版，再点「立即更新」，中控会自动下载、校验、备份旧文件并重启。扩展文件会随中控更新自动同步到 extension 文件夹，更新后请在每个窗口 chrome://extensions 点重载。</p>
+<p>当前版本：<strong id="update-current">1.6.27</strong>。更新文件放在公开 GitHub 仓库，点「检查更新」后如有新版，再点「立即更新」，中控会自动下载、校验、备份旧文件并重启。扩展文件会随中控更新自动同步到 extension 文件夹，更新后请在每个窗口 chrome://extensions 点重载。</p>
 <label>更新源地址（manifest.json 的 raw 链接）<input id="update-source" type="url" spellcheck="false" placeholder="https://raw.githubusercontent.com/用户名/仓库/main/manifest.json"></label>
 <div class="post-resolve"><button type="button" class="button compact" id="update-save-source">保存地址</button><button type="button" class="button compact" id="update-check">检查更新</button><button type="button" class="button compact" id="update-apply" hidden>立即更新</button></div>
 <p id="update-status" role="status"></p></dialog>
@@ -315,6 +316,52 @@
 <label>应用到 <select id="target"></select></label>
 <label>任务 <select id="mode"><option value="off">关闭计划</option><option value="search">搜索</option><option value="browse-post">浏览＋发帖</option><option value="browse-news">浏览＋转发</option><option value="browse-only">仅浏览</option><option value="search-news">搜索＋转发</option></select></label>
 <label>开始 <input id="from-time" type="time"></label><label>结束 <input id="to-time" type="time"></label>
-<p id="plan-result" role="status"></p><button class="button primary" id="save-plan">保存计划</button></dialog></body>
+<p id="plan-result" role="status"></p><button class="button primary" id="save-plan">保存计划</button></dialog>
+<dialog id="my-password-dialog" class="tools-box my-password-box" aria-labelledby="my-password-title">
+  <h2 id="my-password-title">MY</h2>
+  <p>输入密码打开 MY 小工具。</p>
+  <form id="my-password-form" autocomplete="off">
+    <label>密码 <input id="my-password-input" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></label>
+    <p id="my-password-error" class="my-error" role="alert" hidden>密码不对，再试一次。</p>
+    <div class="dialog-actions">
+      <button type="button" class="button" id="my-password-cancel">取消</button>
+      <button type="submit" class="button primary">打开</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="my-dialog" class="tools-box my-box" aria-labelledby="my-title">
+  <div class="my-head">
+    <h2 id="my-title">MY 小工具</h2>
+    <span class="my-head-actions">
+      <button type="button" class="button compact" id="my-lock">🔒 锁定</button>
+      <form method="dialog"><button class="button compact">关闭</button></form>
+    </span>
+  </div>
+  <div class="my-ticker" id="my-ticker" aria-label="新闻头条"><div class="my-ticker-track" id="my-ticker-track">新闻头条加载中…</div></div>
+  <div class="my-grid">
+    <section class="my-card my-wide"><h3>📅 农历 · 节假日倒计时 · 黄历</h3><div id="my-calendar">加载中…</div></section>
+    <section class="my-card"><h3>🌅 慕尼黑日出日落 · 空气</h3><div id="my-sunair">加载中…</div></section>
+    <section class="my-card"><h3>🔤 字体大小</h3>
+      <label class="my-font-label">小 <input type="range" id="my-font" min="90" max="130" step="5" value="100" aria-label="字体大小"> 大 <span id="my-font-value">100%</span></label>
+      <p class="my-hint">作用整个中控，记住选择。双击百分比恢复 100%。</p>
+    </section>
+    <section class="my-card my-wide"><h3>💱 全球汇率 <small id="my-fx-meta"></small></h3><div id="my-fx">加载中…</div></section>
+    <section class="my-card my-wide"><h3>🪙 加密货币（24h 涨幅）· 金价 · 白银 · 慕尼黑油价 <small id="my-market-meta"></small></h3><div id="my-market">加载中…</div></section>
+    <section class="my-card my-wide"><h3>🏷️ 窗口备注名</h3><p class="my-hint">给 12 个窗口起名（如「主号」「小号」），保存后卡片标题旁显示，重启不丢。清空恢复默认。</p><div id="my-notes"></div></section>
+    <section class="my-card my-wide"><h3>⌨️ 打字速度测试</h3>
+      <p class="my-hint">点「开始」后照着下面一段打，60 秒计时，算字/分钟和正确率。</p>
+      <p class="my-typing-text" id="my-typing-text"></p>
+      <textarea id="my-typing-input" rows="3" placeholder="点开始后在这里打字…" disabled></textarea>
+      <div class="my-row"><button type="button" class="button compact" id="my-typing-start">开始</button><span id="my-typing-status" role="status"></span></div>
+    </section>
+    <section class="my-card"><h3>😄 笑话 / 冷知识</h3><p id="my-joke"></p><button type="button" class="button compact" id="my-joke-next">换一条</button></section>
+    <section class="my-card"><h3>🧠 脑筋急转弯</h3><p id="my-riddle"></p><p id="my-riddle-answer" hidden></p>
+      <div class="my-row"><button type="button" class="button compact" id="my-riddle-show">看答案</button><button type="button" class="button compact" id="my-riddle-next">下一题</button></div>
+    </section>
+    <section class="my-card"><h3>🖱️ 今日打字 / 鼠标计数</h3><div id="my-counts"></div><p class="my-hint">只统计在这个中控页面里的按键和点击，每天清零。</p></section>
+  </div>
+  <p class="my-hint" id="my-source-note"></p>
+</dialog>
+</body>
 </html>
 
