@@ -298,7 +298,7 @@ dialog p { margin-top: 8px; font-size: 13px; line-height: 1.6; color: var(--mute
   background:
     linear-gradient(90deg, #050e1eea, #091b358c 45%, #10294515 76%),
     linear-gradient(0deg, #050e1e, transparent 70%),
-    url("/cloudscape.png") center 46% / cover no-repeat;
+    none;
 }
 .hero-inner { width: min(100%, 1690px); margin: auto; padding: 66px clamp(16px, 4vw, 60px) 84px; }
 .hero h2 { font-size: clamp(32px, 4vw, 58px); text-shadow: 0 0 29px #65c8ff7c; }

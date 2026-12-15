@@ -476,7 +476,6 @@ function updateCard({ info, nodes }, [activity, activityLabel]) {
   nodes.element.hidden = !visible;
   nodes.element.dataset.online = String(online);
   nodes.element.dataset.status = status;
-  if(activity==='active'&&nodes.element.dataset.activity!=='active')wallpaperFX.scan(nodes.element);
   nodes.element.dataset.activity = activity;
   nodes.element.classList.toggle('hit', hit);
   nodes.chip.textContent = activityLabel || labels[status] || status;
@@ -640,7 +639,7 @@ function showLicense(){
 }
 setInterval(showLicense,500);
 
-// World clocks (v1.6.13, unchanged in v1.6.23): Beijing / Germany / UK / Australia (Sydney) / US (New York).
+// World clocks (v1.6.13, unchanged in v1.6.24): Beijing / Germany / UK / Australia (Sydney) / US (New York).
 // Uses the same serverTime-derived clockOffset as the license countdown.
 const worldClocks=[...document.querySelectorAll('#world-clocks .world-clock')].map(node=>({
   time:node.querySelector('time'),date:node.querySelector('small'),
@@ -655,7 +654,7 @@ function showWorldClocks(){
  }
 }
 showWorldClocks();setInterval(showWorldClocks,1000);
-// Weather (v1.6.15, unchanged in v1.6.23): Munich beside the Germany clock plus an expandable
+// Weather (v1.6.15, unchanged in v1.6.24): Munich beside the Germany clock plus an expandable
 // Europe / China-provinces panel below the clock strip. Local /api/weather
 // proxy, refreshed every 30 minutes; failures stay silent.
 const wxPanel=document.querySelector('#wx-panel'),wxToggle=document.querySelector('#wx-toggle');
@@ -691,7 +690,6 @@ async function poll() {
   polling = true;
   try {
     const data = await api('/api/status');
-    if(typeof wallpaperFX!=='undefined')wallpaperFX.cpu(data.cpuLoad);
     for (const info of data.slots) {
       const item = slots.get(info.slot);
       if (item) item.info = info;
@@ -1212,13 +1210,6 @@ for(let c=1;c<=4;c++)for(let h=1;h<=4;h++) $('#grid').add(new Option(c+'列 × '
 $('#grid').value=localStorage.grid||'3x3';
 $('#grid').onchange=()=>localStorage.grid=$('#grid').value;
 function gridValue(){const [columns,rows]=$('#grid').value.split('x').map(Number);return {columns,rows}}
-function setTheme(light){
- document.documentElement.classList.toggle('light',light);
- $('#theme').textContent=light?'深色模式':'浅色模式';
- localStorage.light=String(light);
-}
-setTheme(localStorage.light==='true');
-$('#theme').onclick=()=>setTheme(localStorage.light!=='true');
 $('#health').onclick=async()=>{
  const body=$('#diagnosis tbody');body.replaceChildren();body.insertRow().insertCell().textContent='检查中…';$('#diagnosis').showModal();
  try{const {rows}=await api('/api/health',{},15000);body.replaceChildren();for(const row of rows){const tr=body.insertRow();for(const cell of row)tr.insertCell().textContent=cell}}
@@ -1386,11 +1377,15 @@ sharedHistoryForm.addEventListener('submit', event => {
 sharedHistoryMore.addEventListener('click', () => { void loadSharedHistory(false); });
 
 const paletteControl = $('#palette');
-paletteControl.value=localStorage.getItem('dashboardPalette')||'iris';
-if(!paletteControl.value)paletteControl.value='iris';
+const paletteNames=['white','deepblue','ink','forest','sakura','cream','violet','tealgray','brick','slate'];
+const legacyPalettes={iris:'violet',mint:'tealgray',rose:'brick',ocean:'deepblue',amber:'ink',forest:'forest',sakura:'sakura',slate:'slate'};
+let savedPalette='white';
+try{savedPalette=localStorage.getItem('dashboardPalette')||'white'}catch{}
+if(!paletteNames.includes(savedPalette))savedPalette=legacyPalettes[savedPalette]||'white';
+paletteControl.value=savedPalette;
 paletteControl.onchange=()=>{
  document.documentElement.dataset.palette=paletteControl.value;
- localStorage.setItem('dashboardPalette',paletteControl.value);
+ try{localStorage.setItem('dashboardPalette',paletteControl.value)}catch{}
 };
 paletteControl.onchange();
 function paintTime(){

@@ -1,15 +1,14 @@
-// Fixed console appearance (skin shop removed in v1.6.23 at Alex's request).
-// Keeps the previous default look (冰雪王国) with no shop UI or API calls.
-// Old saved skin choices in localStorage are ignored, never an error.
+// Solid-color palettes (v1.6.24): skin shop and wallpaper background removed.
+// Palette selection is handled in app.js (#palette, localStorage
+// 'dashboardPalette', default 清爽白). Clear any old skin/theme state so
+// saved choices from older versions never error or leave a wallpaper behind.
 (() => {
   const root = document.documentElement;
-  root.dataset.skin = 's9';
-  root.dataset.fabric = 'glass';
-  root.dataset.wall = 'fit';
-  root.style.setProperty('--wall-scale', '1');
-  root.style.setProperty('--panel-alpha', '65%');
-  root.style.setProperty('--intensity', '0.8');
-  const palette = document.getElementById('palette');
-  if (palette) palette.hidden = true;
-  if (typeof wallpaperFX !== 'undefined') wallpaperFX.set({ base: 9, name: '冰雪王国' });
+  delete root.dataset.skin;
+  delete root.dataset.fabric;
+  delete root.dataset.wall;
+  root.classList.remove('light', 'animated', 'pack', 'sampled', 'river', 'earth', 'whale');
+  root.style.removeProperty('--wall-scale');
+  root.style.removeProperty('--panel-alpha');
+  root.style.removeProperty('--intensity');
 })();

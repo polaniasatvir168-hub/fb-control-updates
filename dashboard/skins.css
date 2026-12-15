@@ -1,0 +1,89 @@
+/* 10 simple solid-color palettes (v1.6.24). No wallpaper background.
+   Loaded after styles.css; overrides the old skin/wallpaper look.
+   Palette choice lives in localStorage 'dashboardPalette' (see app.js). */
+html[data-palette="white"]{--bg:#f4f6f8;--panel:#ffffff;--accent:#2563eb;--ink:#1f2937;--sub:#6b7280;--on-accent:#ffffff;color-scheme:light}
+html[data-palette="deepblue"]{--bg:#0f172a;--panel:#1e293b;--accent:#38bdf8;--ink:#e2e8f0;--sub:#94a3b8;--on-accent:#082f49;color-scheme:dark}
+html[data-palette="ink"]{--bg:#111111;--panel:#1f1f1f;--accent:#f59e0b;--ink:#f5f5f5;--sub:#a3a3a3;--on-accent:#451a03;color-scheme:dark}
+html[data-palette="forest"]{--bg:#eef5ee;--panel:#ffffff;--accent:#15803d;--ink:#1c2b1c;--sub:#5f7263;--on-accent:#ffffff;color-scheme:light}
+html[data-palette="sakura"]{--bg:#fdf2f5;--panel:#ffffff;--accent:#db2777;--ink:#3b2430;--sub:#8a6b78;--on-accent:#ffffff;color-scheme:light}
+html[data-palette="cream"]{--bg:#f7f1e5;--panel:#fffdf7;--accent:#b45309;--ink:#3a2f22;--sub:#8a7a63;--on-accent:#ffffff;color-scheme:light}
+html[data-palette="violet"]{--bg:#1b1035;--panel:#2a1b52;--accent:#a78bfa;--ink:#ede9fe;--sub:#b8a9e8;--on-accent:#2e1065;color-scheme:dark}
+html[data-palette="tealgray"]{--bg:#e8eef0;--panel:#ffffff;--accent:#0f766e;--ink:#20313a;--sub:#647d87;--on-accent:#ffffff;color-scheme:light}
+html[data-palette="brick"]{--bg:#faf0ec;--panel:#ffffff;--accent:#c2410c;--ink:#3a2620;--sub:#8a6f66;--on-accent:#ffffff;color-scheme:light}
+html[data-palette="slate"]{--bg:#eceff3;--panel:#ffffff;--accent:#475569;--ink:#232a33;--sub:#6b7684;--on-accent:#ffffff;color-scheme:light}
+html[data-palette]{--edge:color-mix(in srgb,var(--accent) 28%,var(--panel));--a:var(--accent);--b:var(--accent);--base:var(--bg);--surface:var(--panel);--ink2:var(--ink);--muted:var(--sub);--line:var(--edge);--primary:var(--accent);--focus:var(--accent)}
+
+html[data-palette],html[data-palette] body,html[data-palette] body .layout{background:var(--bg);color:var(--ink)}
+html[data-palette] body .app-header{background:var(--panel);color:var(--ink);border-bottom:2px solid var(--accent)}
+html[data-palette] .brand-mark{background:var(--accent);box-shadow:none}
+html[data-palette] .connection{color:var(--sub)}
+html[data-palette] .palette-label{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:650;color:var(--sub)}
+html[data-palette] #palette{background:var(--panel);color:var(--ink);border:1px solid var(--edge);border-left:6px solid var(--accent);border-radius:8px;padding:5px 7px;font:inherit;font-size:12px;font-weight:650}
+html[data-palette] #palette option{background:var(--panel);color:var(--ink)}
+
+html[data-palette] .world-clocks,html[data-palette] .wx-panel{background:var(--panel);border-bottom:1px solid var(--edge);color:var(--ink)}
+html[data-palette] .world-clock b{color:var(--accent)}
+html[data-palette] .world-clock time{color:var(--ink)}
+html[data-palette] .world-clock small{color:var(--sub)}
+html[data-palette] .world-clock .wx{color:var(--sub)}
+html[data-palette] .wx-toggle{border-color:var(--edge);color:var(--sub)}
+html[data-palette] .wx-toggle:hover{border-color:var(--accent);color:var(--ink)}
+html[data-palette] .wx-panel h3{color:var(--accent)}
+html[data-palette] .wx-item{color:var(--sub)}
+html[data-palette] .wx-item b{color:var(--ink)}
+
+html[data-palette] body .layout .panel,html[data-palette] body .layout .metric,html[data-palette] body .layout .card,
+html[data-palette] body .task-summary>div,html[data-palette] body .layout .filters,
+html[data-palette] body .layout .pairing-field,html[data-palette] body .layout .input-unit,
+html[data-palette] body .post-overview{background:var(--panel)!important;color:var(--ink);border:1px solid var(--edge);box-shadow:none}
+html[data-palette] body .layout .card{border-top:3px solid var(--edge);border-radius:14px}
+html[data-palette] body .layout .card[data-activity="active"]{border-top-color:#16a34a}
+html[data-palette] body .layout .card[data-activity="waiting"]{border-top-color:var(--accent)}
+html[data-palette] body .layout .card[data-activity="attention"]{border-top-color:#dc2626}
+html[data-palette] body .layout .card:has(.slot-select:checked){outline:2px solid var(--accent)}
+html[data-palette] .panel p,html[data-palette] .workspace-heading p,html[data-palette] .form-status,
+html[data-palette] .card-message,html[data-palette] .candidate-time,html[data-palette] .card-counts,
+html[data-palette] .metric dt,html[data-palette] .metric small,html[data-palette] .post-extra,
+html[data-palette] .region-log,html[data-palette] #local-time{color:var(--sub)}
+html[data-palette] .pairing-code{color:var(--accent)}
+html[data-palette] .workspace-heading{background:transparent;color:var(--ink);text-shadow:none;min-height:0}
+html[data-palette] #workspace-title{text-shadow:none}
+html[data-palette] .metric dd{color:var(--accent)}
+html[data-palette] .metric.attention dt,html[data-palette] .metric.attention dd{color:#dc2626}
+html[data-palette] .task-summary dd{text-shadow:none}
+html[data-palette] body .layout .card .window-number{background:color-mix(in srgb,var(--accent) 16%,var(--panel));color:var(--accent);text-shadow:none;border:0}
+html[data-palette] body .layout .card .status-chip{background:color-mix(in srgb,var(--accent) 12%,var(--panel));color:var(--ink)}
+html[data-palette] body .layout .card[data-activity="active"] .status-chip{color:#16a34a}
+html[data-palette] body .layout .card[data-activity="attention"] .status-chip{color:#dc2626}
+html[data-palette] .card-header{border-bottom:1px solid var(--edge)}
+html[data-palette] .card-counts b,html[data-palette] .candidate-name{color:var(--ink)}
+html[data-palette] .card-posting{color:var(--accent)}
+html[data-palette] .card-posting[data-attention="true"]{color:#d97706}
+html[data-palette] .empty{border-color:var(--edge);color:var(--sub)}
+html[data-palette] summary{color:var(--accent)}
+
+html[data-palette] body .layout :is(input:not([type="checkbox"]),textarea,select),
+html[data-palette] .tools-box :is(input,select),html[data-palette] dialog :is(input,textarea,select){
+  background:var(--bg);color:var(--ink);border:1px solid var(--edge);border-radius:7px}
+html[data-palette] body .layout input::placeholder,html[data-palette] body .layout textarea::placeholder{color:var(--sub)}
+html[data-palette] input[type="checkbox"]{accent-color:var(--accent)}
+
+html[data-palette] body .button,html[data-palette] body .filter{
+  background:var(--panel);color:var(--ink);border:1px solid var(--edge);text-shadow:none;box-shadow:none}
+html[data-palette] body .button:hover:not(:disabled),html[data-palette] body .filter:hover{
+  border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--panel));filter:none}
+html[data-palette] body .button.primary,html[data-palette] body .filter.active{
+  background:var(--accent)!important;color:var(--on-accent)!important;border-color:var(--accent)}
+html[data-palette] body .button.danger{background:#dc2626!important;color:#fff!important;border-color:#dc2626}
+html[data-palette] body .button:disabled{opacity:.5}
+
+html[data-palette] dialog,html[data-palette] .tools-box{background:var(--panel);color:var(--ink);border:1px solid var(--edge)}
+html[data-palette] dialog p,html[data-palette] .tools-box p{color:var(--sub)}
+html[data-palette] .tools-box :is(td,th){border-bottom-color:var(--edge)}
+html[data-palette] #post-history-list li{border-bottom-color:var(--edge)}
+html[data-palette] .toast{background:var(--accent);color:var(--on-accent)}
+html[data-palette] .toast.error{background:#dc2626;color:#fff}
+html[data-palette] a{color:var(--accent)}
+html[data-palette] #license-clock{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel));border-color:var(--accent)}
+html[data-palette] #license-clock.urgent{background:#dc2626;color:#fff;border-color:#dc2626}
+html[data-palette] #news-panel{border-color:var(--edge)}

@@ -1,42 +1,42 @@
 {
-  "version": "1.6.23",
-  "notes": "去掉皮肤商城，界面保持原样；扩展不用更新",
+  "version": "1.6.24",
+  "notes": "10种简单配色，纯色背景无壁纸；扩展不用更新",
   "files": [
     {
       "path": "server.js",
-      "sha256": "efe40a0291746b7aed1f1479a9a2efcc62bf17eabfca0e365588ff8c632573fe"
-    },
-    {
-      "path": "shop.js",
-      "sha256": "ea612b1bc17e5b877ee280a0c7c38e94841fcb338b9b6530c77d26c65aae575b"
+      "sha256": "6146d52d51eba8cd714a1ef95d481d8330660488abc5a1aef3740e0ec31e9017"
     },
     {
       "path": "updater.js",
-      "sha256": "8ce6523d34ede460b4e5581892de19f2905a066c1dfbb8eb97048c2146276cf5"
+      "sha256": "6e2e04e63a248b1eac9a4b3f36293c00fdc0854c5a5dd5481d256a8dfa08ed8a"
     },
     {
       "path": "weather.js",
-      "sha256": "b50c5c8d0423b91f3fa9840035b6b55a6cc6112ecf5b3f090e45a148fcd7d488"
-    },
-    {
-      "path": "dashboard/index.html",
-      "sha256": "b44364e45b5dc3a9b82f56a4ed3221ec94a06bc8f21d4e1eea2871206b49c899"
+      "sha256": "0677570a23268cb926edead72f85968bd1e9d7ca48891fe0a64dfbaddc6abeaa"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "1f161d1de83d3a43c45cd7726d9ef7986749a45f9a54b9461eb6413dcfefa1f0"
-    },
-    {
-      "path": "dashboard/skins.js",
-      "sha256": "8ce21bcafb200935852039f3d158de162e3ae928a9596eda80f340bc70d75e70"
-    },
-    {
-      "path": "dashboard/studio.js",
-      "sha256": "8dc44c0aa39b10da322526b47da128fb86658517b41a6f2ba4125eebc4b38c12"
+      "sha256": "d5e36aca9f818eb9d3032be3b285324e117ab709d40cfc0aafda8d838e35eb4d"
     },
     {
       "path": "dashboard/effects.js",
-      "sha256": "2e70811f398e9b23ac7343783f00da612fa857e528182b58780156b6a69b7df9"
+      "sha256": "e469a412aa06a57a1772318e3d34da98332553ae04e8629f6012ecb23f44c1a7"
+    },
+    {
+      "path": "dashboard/index.html",
+      "sha256": "371e014d72b12d14b0c8c8240cc31c0eb4a4e6978ea72ebd51548ffdabc3f1ec"
+    },
+    {
+      "path": "dashboard/skins.css",
+      "sha256": "3125e17fc5041cd8054a35b7eee87459a68d2287f20bc464709451341653380a"
+    },
+    {
+      "path": "dashboard/skins.js",
+      "sha256": "c65e3543d46507649d35f2607b63aaab79b8079610703fd47eebc4eda80ad070"
+    },
+    {
+      "path": "dashboard/styles.css",
+      "sha256": "82f3c19c8ed9ed7b836c2dd37a9fe4d7d76dd643c0c4b11b79304b564ded8754"
     }
   ]
 }
