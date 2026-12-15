@@ -482,3 +482,15 @@ html[data-palette=ocean] body .layout .card .card-actions [data-browse-toggle]{b
 #news-panel textarea {width:100%;box-sizing:border-box}
 #news-panel .post-resolve{margin-top:12px}
 #news-error,#mode-error{color:#ed6954}
+
+/* World clocks strip under the header (v1.6.13) */
+.world-clocks{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;padding:7px clamp(16px,4vw,60px);background:#0a192bf5;border-bottom:1px solid #294367;color:#dbe9f7;font-size:13px}
+.world-clock{display:inline-flex;align-items:baseline;gap:7px;white-space:nowrap}
+.world-clock b{font-weight:600;color:#8fd8c7}
+.world-clock time{font:600 15px Consolas,"Microsoft YaHei",monospace;font-variant-numeric:tabular-nums;color:#f3f7ff}
+.world-clock small{color:#93a9c4;font-size:11px}
+html.light .world-clocks{background:#eef3fa;border-bottom-color:#dbe4f0;color:#33465e}
+html.light .world-clock b{color:#08794f}
+html.light .world-clock time{color:#17243b}
+html.light .world-clock small{color:#53657d}
+@media(max-width:510px){.world-clocks{padding-inline:11px;gap:4px 14px}}

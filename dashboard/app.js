@@ -639,6 +639,22 @@ function showLicense(){
  node.title='到期时间 '+new Date(expiry).toLocaleString('zh-CN')+' · 点击续期';
 }
 setInterval(showLicense,500);
+
+// World clocks (v1.6.13): Beijing / Germany / UK / Australia (Sydney) / US (New York).
+// Uses the same serverTime-derived clockOffset as the license countdown.
+const worldClocks=[...document.querySelectorAll('#world-clocks .world-clock')].map(node=>({
+  time:node.querySelector('time'),date:node.querySelector('small'),
+  timeFmt:new Intl.DateTimeFormat('zh-CN',{timeZone:node.querySelector('time').dataset.tz,hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'}),
+  dateFmt:new Intl.DateTimeFormat('zh-CN',{timeZone:node.querySelector('time').dataset.tz,month:'numeric',day:'numeric',weekday:'short'})
+}));
+function showWorldClocks(){
+ const now=new Date(Date.now()+clockOffset);
+ for(const c of worldClocks){
+  const t=c.timeFmt.format(now);if(c.time.textContent!==t)c.time.textContent=t;
+  const d=c.dateFmt.format(now);if(c.date.textContent!==d)c.date.textContent=d;
+ }
+}
+showWorldClocks();setInterval(showWorldClocks,1000);
 async function poll() {
   if (polling) return;
   polling = true;

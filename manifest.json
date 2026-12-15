@@ -1,30 +1,26 @@
 {
-  "version": "1.6.11",
-  "notes": "新增搜索＋转发模式：搜索筛选与新闻转发同窗运行，停在符合条件用户页面时转发延迟、点添加或跳过后执行，转完回原搜索页继续；扩展升1.6.6需手动重载每个窗口",
+  "version": "1.6.13",
+  "notes": "中控顶部增加世界时钟：北京/德国/英国/澳大利亚（悉尼）/美国（纽约）",
   "files": [
     {
-      "path": "modes.js",
-      "sha256": "3557a43a06e94fd05aa3ec913971cec9debeb693dbf5c6797eaac114ae96ee0d"
-    },
-    {
-      "path": "news.js",
-      "sha256": "03989a23d85f5ad4ce8c4998e5fa203bc585cde9d2599553306195f6b38608f7"
-    },
-    {
       "path": "server.js",
-      "sha256": "dd6522f34450e88642227cfe98ba396ebcad48b14a146456ac390bb20e8851f8"
+      "sha256": "1f48460670f5f1b4eae2096c59f7db311799551060095a7e7aa41e0324a2c8a4"
     },
     {
       "path": "updater.js",
-      "sha256": "c18fef832b982e03ab73509bb59f0a5887741a440ec0f760a22f9efba7bf9ed8"
-    },
-    {
-      "path": "dashboard/app.js",
-      "sha256": "373d479122a9f514420ff584b2b0d35458444cbfb162e0ccd2227b196dd8ba5e"
+      "sha256": "bd11c1d43829fb22c9e324e1f7f65469db156eae624dc9d8cc841fa32bd9e00a"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "48a8072cd85df6b9982401efc9a6214b216aea9341897ccea44e18d9b6cd0119"
+      "sha256": "c5281ad3a6039c9dac674c7f5837b4c1a3d8c598b51dc36cc87b95c79edfac33"
+    },
+    {
+      "path": "dashboard/app.js",
+      "sha256": "641bdf440d8980027b6e950c4e11e5e78baf774c662a7b2d9f21f15749e3cebd"
+    },
+    {
+      "path": "dashboard/styles.css",
+      "sha256": "d18be5562ccc3b2e75de0fc9271e14f6b18d1287c41b0683ae097fb2298868ce"
     }
   ]
 }
