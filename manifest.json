@@ -1,26 +1,62 @@
 {
-  "version": "1.6.16",
-  "notes": "扩展同步更新：以后扩展文件随中控更新自动下载，只需重载",
+  "version": "1.6.17",
+  "notes": "搜索屏蔽成年男性头像（本地识别），扩展同步更新后需重载",
   "files": [
     {
       "path": "server.js",
-      "sha256": "2e47889339158cd61212f2b268fd05b3879052d81e30af16a8e164753f602d33"
+      "sha256": "b67678f4b2a99620de5aaba3a37754497c82fd81c51037b0749c14c2546c294a"
     },
     {
       "path": "updater.js",
-      "sha256": "a14eecc52eadd51e868a67478a2c775a147bf8d340bd3afbc4f301e668cad8db"
+      "sha256": "55635c54c1c01badfec6b1ccf9ccdd2b7f2acf323502fe6d079e4c612ad0d20b"
     },
     {
       "path": "weather.js",
-      "sha256": "decedf682951c77196221b67a045d67bca216ab588376f44345d9c17c68170da"
+      "sha256": "74f2c160c11741e0d0e3e206371e10f581a5d1898381028ffd3bdf38c8f5221f"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "cced3ad538705bfff0cab81e30ce677dbe721ba12670d6612ceeed80b3354657"
+      "sha256": "a5d5cc12a28853a6a001acb1b457884cb3095557377dae9f4897d839c30362f9"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "4c4f015d59806217a5783a25c2a78526b52b5935e3a6473fa4568cee3326ee5a"
+      "sha256": "66cc4f372735eca4a8d758190434e722bc4bbc27a52c98ca654232316a8b0c4f"
+    },
+    {
+      "path": "extension/background.js",
+      "sha256": "0755eadc08b48f68d961a79c4d00a52b165b5d717df6d676cd868f99b5392b60"
+    },
+    {
+      "path": "extension/browse-controller.js",
+      "sha256": "72398193e887cc26dea753d1a0cb2b9c109c9864650fd1b1abadc7ab821055bf"
+    },
+    {
+      "path": "extension/page.js",
+      "sha256": "9089859caf35aeb299e621e52a66ff98323c1ad31a3b295d9ed3a32346694673"
+    },
+    {
+      "path": "extension/manifest.json",
+      "sha256": "9fe990652004fb90e66a1ab421d3d8251f5278b7832306105aef3411d4d3ac93"
+    },
+    {
+      "path": "extension/avatar-filter.js",
+      "sha256": "ca6a2ec61ca141e0b83876eb43bdd025c6a4d17380cd9b18f21174e9e2c61ae6"
+    },
+    {
+      "path": "extension/avatar.html",
+      "sha256": "7b0dce3eebfc0c187dad14835f6cb506b41079a2b805945cf43488ab08b1b4c4"
+    },
+    {
+      "path": "extension/avatar.js",
+      "sha256": "0f613c568b03fb38c27be8c0938d444f399eb6931c85a2813dd60cfb5d77e6a8"
+    },
+    {
+      "path": "extension/avatar-weights.js",
+      "sha256": "8c1d3f71a18679dc29b69807df102cff28a3ac6222d49ef4bf8e8aac94ec77c1"
+    },
+    {
+      "path": "extension/face-api.esm.js",
+      "sha256": "45c24e4982d31d1ffcf93ffb45940c2e3394217667f227d6a9ac3294b80ccb68"
     }
   ]
 }
