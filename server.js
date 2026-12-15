@@ -10,7 +10,7 @@ const { createPosting } = require('./posting');
 const { MODES, MODE_NAMES, isMode, inferMode, normalizeTimerMode, browsingFlag, newsMode } = require('./modes');
 const dashboardAuth = require('./dashboard-auth')();
 const { createUpdater } = require('./updater');
-const DASHBOARD_VERSION = '1.6.17';
+const DASHBOARD_VERSION = '1.6.18';
 const weather = require('./weather').createWeather();
 
 const port = Number(process.env.FB_CONTROL_PORT || 8765);
@@ -84,9 +84,10 @@ const verifiedCities = new Map(JSON.parse(fs.readFileSync(path.join(__dirname, '
 const randomPool = require('./random-search')(dataDir, [...verifiedCities.values()]);
 
 class RequestError extends Error {
-  constructor(message, status = 400) {
+  constructor(message, status = 400, code = '') {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -279,24 +280,80 @@ function cleanState(state) {
   };
 }
 
-function authAgent(body, bind = false) {
-  if (typeof body.password !== 'string' ||
-      body.password.trim().toUpperCase() !== saved.pairingCode) {
-    throw new RequestError('配对码不正确，请从中控台复制。', 403);
+// Binding persistence (v1.6.18): a slot is bound once with the pairing code,
+// then the console issues a long-lived device token. The extension stores the
+// token in chrome.storage.local and reconnects with it across console /
+// Chrome / computer restarts and extension reloads. Only the token's SHA-256
+// hash is kept in state.json; unbinding deletes the record and revokes it.
+// Legacy records are plain clientId strings (pre-1.6.18): they migrate by
+// being issued a token on the next authenticated connection, or via a
+// one-time reclaim from the profile that still holds the legacy clientId.
+function bindingRecord(slotNumber) {
+  const raw = saved.bindings?.[slotNumber];
+  if (!raw) return null;
+  if (typeof raw === 'string') return { clientId: raw, tokenHash: '', boundAt: 0 };
+  if (typeof raw === 'object' && typeof raw.clientId === 'string') {
+    return { clientId: raw.clientId, tokenHash: String(raw.tokenHash || ''), boundAt: Number(raw.boundAt) || 0 };
   }
+  return null;
+}
+
+function issueDeviceToken(body, slotNumber, client, previous) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const record = {
+    clientId: client,
+    tokenHash: crypto.createHash('sha256').update(token).digest('hex'),
+    boundAt: previous?.boundAt || Date.now()
+  };
+  updateSaved({ bindings: { ...saved.bindings, [slotNumber]: record } });
+  body._issuedToken = token;
+  return record;
+}
+
+function authAgent(body, bind = false) {
   const slot = getSlot(body.slot);
   const client = body.clientId;
   if (typeof client !== 'string' || !/^[A-Za-z0-9_-]{12,128}$/.test(client)) {
     throw new RequestError('连接标识无效。');
   }
-  const registered = saved.bindings[slot.slot];
-  if (!registered && bind) {
-    updateSaved({ bindings: { ...saved.bindings, [slot.slot]: client } });
-  } else if (registered !== client) {
-    const label = String(slot.slot).padStart(2, '0');
+  const label = String(slot.slot).padStart(2, '0');
+  const registered = bindingRecord(slot.slot);
+  // Token reconnect: no pairing code needed.
+  if (typeof body.deviceToken === 'string' && body.deviceToken) {
+    const hash = crypto.createHash('sha256').update(body.deviceToken).digest();
+    const expected = registered?.tokenHash ? Buffer.from(registered.tokenHash, 'hex') : null;
+    if (registered && registered.clientId === client && expected?.length === hash.length &&
+        crypto.timingSafeEqual(hash, expected)) {
+      return slot;
+    }
+    throw new RequestError(`${label} 号绑定已失效，请重新配对。`, 409, 'binding-invalid');
+  }
+  // One-time legacy reclaim: the profile still holds the pre-1.6.18 clientId
+  // and the slot has no token yet. Once a token exists this path is closed.
+  if (body.reclaim === true && !body.password) {
+    if (registered && registered.clientId === client && !registered.tokenHash) {
+      issueDeviceToken(body, slot.slot, client, registered);
+      return slot;
+    }
     throw new RequestError(registered
       ? `${label} 号已被占用。请选择空闲编号；如果该编号是旧窗口且已离线，可先在中控解绑。`
-      : `${label} 号已解绑，请重新配对。`, 409);
+      : `${label} 号已解绑，请重新配对。`, 409, registered ? 'occupied' : 'binding-invalid');
+  }
+  if (typeof body.password !== 'string' ||
+      body.password.trim().toUpperCase() !== saved.pairingCode) {
+    throw new RequestError('配对码不正确，请从中控台复制。', 403);
+  }
+  if (!registered) {
+    if (!bind) {
+      throw new RequestError(`${label} 号已解绑，请重新配对。`, 409, 'binding-invalid');
+    }
+    issueDeviceToken(body, slot.slot, client, null);
+  } else if (registered.clientId !== client) {
+    throw new RequestError(
+      `${label} 号已被占用。请选择空闲编号；如果该编号是旧窗口且已离线，可先在中控解绑。`, 409, 'occupied');
+  } else if (bind || !registered.tokenHash) {
+    // Fresh bind (rotate) or legacy migration on an authenticated connection.
+    issueDeviceToken(body, slot.slot, client, registered);
   }
   return slot;
 }
@@ -373,7 +430,7 @@ function handleAgent(body) {
       (mode === 'browse-news' || news.view(slot.slot).once === true || !saved.browsing?.[slot.slot]));
   const deferMessage = mode === 'search-news' && reviewHold
     ? '等待处理筛选结果，点添加或跳过后转发' : '';
-  return { news:slot.capabilities.includes('news')?news.tick(slot.slot,newsReady,body.newsResult,deferMessage):null, command, ...posting.mode(slot.slot), browseOnly: saved.browsing?.[slot.slot] === true, regionConfig: { regionBlock: slotConfig(slot.slot).regionBlock !== false, blockedPlaces: sharedRegions.view().places.join('\n') }, regionRevision: sharedRegions.view().revision };
+  return { news:slot.capabilities.includes('news')?news.tick(slot.slot,newsReady,body.newsResult,deferMessage):null, command, ...posting.mode(slot.slot), browseOnly: saved.browsing?.[slot.slot] === true, regionConfig: { regionBlock: slotConfig(slot.slot).regionBlock !== false, blockedPlaces: sharedRegions.view().places.join('\n') }, regionRevision: sharedRegions.view().revision, ...(body._issuedToken ? { deviceToken: body._issuedToken } : {}) };
 }
 
 function handleHistory(action, body) {
@@ -532,7 +589,7 @@ function handleCommand(body) {
     if (!reason && body.type === 'tile' && accepted.length >= columns * rows) {
       reason = '超出所选排列容量。';
     }
-    if (['retry','tile'].includes(body.type) && slot.clientVersion !== '1.6.7' && (body.type === 'retry' || columns !== 3 || rows !== 3)) reason = '请先更新扩展到 1.6.7。';
+    if (['retry','tile'].includes(body.type) && slot.clientVersion !== '1.6.8' && (body.type === 'retry' || columns !== 3 || rows !== 3)) reason = '请先更新扩展到 1.6.8。';
     if (!reason && body.type === 'start' && config.randomSearch) {
       if (!slot.capabilities?.includes('randomFilter')) reason = '请重新加载新版连接器再启动随机搜索。';
       else {
@@ -620,7 +677,7 @@ function applyMode(slot, mode, options = {}) {
   if (mode === current && !options.force) return { mode: current };
   if (mode !== 'off' && !online(slot)) throw new RequestError('请先连接目标窗口。', 409);
   if ((mode === 'browse-news' || mode === 'browse-only') && !slot.capabilities?.includes('browseOnly')) {
-    throw new RequestError('这个窗口尚未加载浏览功能，请重新加载 1.6.7 扩展。', 409);
+    throw new RequestError('这个窗口尚未加载浏览功能，请重新加载 1.6.8 扩展。', 409);
   }
   if (newsMode(mode) && !slot.capabilities?.includes('news')) {
     throw new RequestError('请连接窗口并重新加载新版扩展。', 409);
@@ -736,7 +793,7 @@ function runTimer(slot, date) {
   }
   if (clock !== plan.start || plan.day === day) return;
   try {
-    if(slot.clientVersion!=='1.6.7') throw new Error('扩展版本不匹配');
+    if(slot.clientVersion!=='1.6.8') throw new Error('扩展版本不匹配');
     if (search && (getMode(id) !== 'off' || news.view(id).enabled || saved.browsing?.[id] ||
         post.config.enabled || !['off','paused'].includes(post.status) ||
         !['idle','done'].includes(status))) throw new Error('已有任务或需处理');
@@ -765,7 +822,7 @@ async function health() {
   for (const slot of getStatus().slots) {
     const issues = [];
     if (!slot.online) issues.push(slot.configured ? '离线' : '未绑定');
-    if (slot.online && slot.clientVersion !== '1.6.7') issues.push('请更新扩展并重新加载');
+    if (slot.online && slot.clientVersion !== '1.6.8') issues.push('请更新扩展并重新加载');
     if (slot.state.status === 'error') issues.push(slot.state.message);
     if (!slot.config.name && !slot.config.url && !slot.config.randomSearch) issues.push('未设搜索条件');
     const folder = slot.posting.config.folder;
@@ -812,7 +869,7 @@ function getStatus() {
       browseOnly: saved.browsing?.[slot.slot] === true,
       pending: slot.command?.expires > Date.now() ? slot.command.type : null
     })),
-    dashboardVersion: DASHBOARD_VERSION, update: updater.view(), expectedExtensionVersion: '1.6.7',
+    dashboardVersion: DASHBOARD_VERSION, update: updater.view(), expectedExtensionVersion: '1.6.8',
     sharedRegions: sharedRegions.view(),
     cpuLoad:cpuLoad(),licenseOffline:licenseGate.offline(),licenseExpires:licenseGate.expiry(), serverTime:Date.now(),
     pairingCode: saved.pairingCode,
@@ -903,7 +960,7 @@ async function route(req, res) {
   const body = await readBody(req);
   if (pathname === '/api/pairing-slots') {
     reply(res, { slots: slots.map(slot => {
-      const client = saved.bindings[slot.slot];
+      const client = bindingRecord(slot.slot)?.clientId;
       return { slot: slot.slot, status: !client ? 'available' : online(slot) ? 'online' :
         body.clients?.[slot.slot] === client ? 'reconnect' : 'offline' };
     }) });
@@ -1056,7 +1113,7 @@ async function route(req, res) {
   } else if (pathname === '/api/unbind-all') {
     reply(res, { ok: true, unbound: unbind(slots.filter(slot => saved.bindings[slot.slot])) });
   } else if (pathname === '/api/unbind') {
-    const authenticated = Object.hasOwn(body, 'password') || extensionOrigin;
+    const authenticated = Object.hasOwn(body, 'password') || Object.hasOwn(body, 'deviceToken') || extensionOrigin;
     const slot = authenticated ? authAgent(body) : getSlot(body.slot);
     if (!authenticated) {
       if (!saved.bindings[slot.slot]) throw new RequestError('该窗口尚未绑定，无需解绑。', 409);
@@ -1077,7 +1134,7 @@ async function route(req, res) {
 const server = http.createServer((req, res) => {
   route(req, res).catch(error => {
     if (error instanceof RequestError) {
-      reply(res, { error: error.message }, error.status);
+      reply(res, { error: error.message, ...(error.code ? { code: error.code } : {}) }, error.status);
     } else {
       console.error(error);
       reply(res, { error: '中控服务发生错误，请查看运行窗口。' }, 500);

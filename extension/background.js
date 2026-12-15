@@ -12,12 +12,62 @@ const base = 'http://127.0.0.1:8765';
 const prefix = 'fb-control-window:';
 const bindings = new Map();
 const emptyState = () => ({ status: 'idle', message: '已连接，等待开始。', checked: 0, hits: 0, current: null });
-const partition = binding => ({ slot: binding.data.slot, password: binding.data.password, clientId: binding.data.clientId });
+// Binding persistence (v1.6.18): identity (slot + clientId + device token)
+// lives in chrome.storage.local, so it survives closing Chrome / restarting
+// the computer. The pairing code is only needed for the first bind; after
+// that the token reconnects automatically. Session storage only holds the
+// live task state for the current browser session.
+const identityKey = slot => `fb-control-identity:${slot}`;
+const clientKey = slot => `fb-control-client:${slot}`;
+const partition = binding => ({
+  slot: binding.data.slot, clientId: binding.data.clientId,
+  ...(binding.data.deviceToken ? { deviceToken: binding.data.deviceToken }
+    : binding.data.reclaim ? { reclaim: true }
+    : { password: binding.data.password })
+});
 const tabsFor = binding => chrome.tabs.get(binding.data.task.tabId);
 const now = () => Date.now();
 
 async function save(binding) {
   await chrome.storage.session.set({ [prefix + binding.data.windowId]: binding.data });
+}
+
+async function windowFingerprint(windowId) {
+  try {
+    const win = await chrome.windows.get(windowId, { populate: true });
+    return {
+      bounds: { left: win.left, top: win.top, width: win.width, height: win.height },
+      urls: (win.tabs || []).map(tab => tab.url || '')
+        .filter(url => url.includes('facebook.com/')).slice(0, 20)
+    };
+  } catch { return null; }
+}
+
+async function saveIdentity(binding) {
+  const { slot, clientId, deviceToken, windowId } = binding.data;
+  if (!deviceToken) return;
+  const fingerprint = await windowFingerprint(windowId);
+  const previous = (await chrome.storage.local.get(identityKey(slot)))[identityKey(slot)] || {};
+  await chrome.storage.local.set({
+    [identityKey(slot)]: {
+      slot, clientId, deviceToken,
+      bounds: fingerprint?.bounds || previous.bounds,
+      urls: fingerprint?.urls?.length ? fingerprint.urls : previous.urls,
+      updatedAt: now()
+    },
+    [clientKey(slot)]: clientId
+  });
+}
+
+async function clearIdentity(slot) {
+  await chrome.storage.local.remove([identityKey(slot), clientKey(slot)]);
+}
+
+async function storedIdentities() {
+  const all = await chrome.storage.local.get(null);
+  return Object.entries(all)
+    .filter(([key, value]) => key.startsWith('fb-control-identity:') && value?.deviceToken && value?.clientId)
+    .map(([, value]) => value);
 }
 
 async function api(binding, path, payload = {}, imageMime = null) {
@@ -48,6 +98,7 @@ async function api(binding, path, payload = {}, imageMime = null) {
   if (!reply.ok) {
     const error = new Error(result.error || result.message || '本地中控拒绝了请求。');
     error.httpStatus = reply.status;
+    error.code = result.code || '';
     throw error;
   }
   return result;
@@ -379,7 +430,7 @@ async function nextGroup(binding) {
 }
 
 
-// Avatar screening (v1.6.17): local recognition in an offscreen document.
+// Avatar screening (v1.6.18): local recognition in an offscreen document.
 // Returns true only for a clearly adult male avatar; any failure passes.
 const avatarCache = new Map();
 let avatarDocReady = null;
@@ -929,11 +980,25 @@ async function refresh(binding) {
       await restoreScale(data).catch(() => {});
       bindings.delete(data.windowId);
       await chrome.storage.session.remove(prefix + data.windowId);
+      // Server-side unbind / revoked token / slot taken over: forget the
+      // stored identity so the popup asks for a fresh pairing. A plain
+      // network failure never reaches here, so identity survives outages.
+      if (['binding-invalid', 'occupied'].includes(error.code)) await clearIdentity(data.slot);
     }
     return;
   }
   try {
     binding.online = true;
+    if (reply.deviceToken && reply.deviceToken !== data.deviceToken) {
+      data.deviceToken = reply.deviceToken;
+      delete data.password;
+      delete data.reclaim;
+      await saveIdentity(binding);
+      await save(binding);
+    } else if (data.deviceToken && (binding.nextIdentityAt || 0) <= now()) {
+      binding.nextIdentityAt = now() + 30000;
+      await saveIdentity(binding);
+    }
     if (data.task && reply.regionConfig) {
       data.task.config = {...data.task.config, ...reply.regionConfig};
       data.task.regionRevision = reply.regionRevision;
@@ -1001,7 +1066,7 @@ async function refresh(binding) {
     if (binding.browseOnly && !data.post) {
       data.browseSince ||= now();
       try { await driveBrowse(binding, save); }
-      catch (error) { data.state.message = '仅浏览 v1.6.7 · ' + error.message; }
+      catch (error) { data.state.message = '仅浏览 v1.6.8 · ' + error.message; }
       await save(binding);
       return;
     }
@@ -1030,6 +1095,62 @@ async function refresh(binding) {
   }
 }
 
+function identityScore(identity, win) {
+  let score = 0;
+  const bounds = identity.bounds;
+  if (bounds && [bounds.left, bounds.top, bounds.width, bounds.height].every(Number.isFinite)) {
+    const diff = Math.abs(bounds.left - win.left) + Math.abs(bounds.top - win.top) +
+      Math.abs(bounds.width - win.width) + Math.abs(bounds.height - win.height);
+    if (diff <= 8) score += 6;
+    else if (diff <= 120) score += 3;
+  }
+  const urls = new Set((win.tabs || []).map(tab => tab.url || ''));
+  for (const url of identity.urls || []) if (urls.has(url)) score += 3;
+  return score;
+}
+
+let restoring = null;
+// Attach stored identities to windows after Chrome restarts / new windows
+// open. Unambiguous cases only: best fingerprint match, or a single stored
+// identity with a single unbound window (the usual one-profile-one-window
+// setup). Anything ambiguous is left for the popup's one-click restore, so
+// two accounts can never be swapped by guessing.
+function restoreIdentities() {
+  restoring ||= (async () => {
+    const identities = (await storedIdentities())
+      .filter(identity => ![...bindings.values()].some(binding => binding.data.slot === identity.slot));
+    if (!identities.length) return;
+    const windows = (await chrome.windows.getAll({ populate: true }))
+      .filter(win => win.type === 'normal' && !bindings.has(win.id));
+    if (!windows.length) return;
+    const pairs = [];
+    for (const identity of identities) {
+      for (const win of windows) pairs.push({ identity, win, score: identityScore(identity, win) });
+    }
+    pairs.sort((a, b) => b.score - a.score);
+    const usedSlots = new Set(), usedWindows = new Set();
+    const assign = (identity, win) => {
+      usedSlots.add(identity.slot); usedWindows.add(win.id);
+      const binding = runtime({
+        windowId: win.id, slot: identity.slot, clientId: identity.clientId,
+        deviceToken: identity.deviceToken, state: emptyState(), ack: null, task: null, view: null
+      });
+      bindings.set(win.id, binding);
+      save(binding).catch(() => {});
+    };
+    for (const { identity, win, score } of pairs) {
+      if (score < 6 || usedSlots.has(identity.slot) || usedWindows.has(win.id)) continue;
+      assign(identity, win);
+    }
+    const leftIdentities = identities.filter(identity => !usedSlots.has(identity.slot));
+    const leftWindows = windows.filter(win => !usedWindows.has(win.id));
+    if (leftIdentities.length === 1 && leftWindows.length === 1) {
+      assign(leftIdentities[0], leftWindows[0]);
+    }
+  })().catch(() => {}).finally(() => { restoring = null; });
+  return restoring;
+}
+
 const initialized = (async () => {
   const all = await chrome.storage.session.get(null);
   for (const [key, data] of Object.entries(all)) {
@@ -1038,6 +1159,7 @@ const initialized = (async () => {
     if (win) bindings.set(data.windowId, runtime(data));
     else await chrome.storage.session.remove(key);
   }
+  await restoreIdentities();
 })();
 
 function onPostingNavigation(details, phase) {
@@ -1068,7 +1190,7 @@ async function bind(message) {
   if ([...bindings.values()].some(binding => binding.data.slot === slot)) throw new Error('同一浏览器资料中的另一个窗口已使用此编号。');
   const win = await chrome.windows.get(windowId);
   if (win.type !== 'normal') throw new Error('请在普通浏览器窗口中绑定。');
-  const key = `fb-control-client:${slot}`;
+  const key = clientKey(slot);
   const saved = await chrome.storage.local.get(key);
   if (bindings.has(windowId) || [...bindings.values()].some(binding => binding.data.slot === slot)) {
     throw new Error('此窗口或编号已绑定。');
@@ -1081,11 +1203,56 @@ async function bind(message) {
   try {
     const reply = await api(binding, 'agent', { bind: true, state: binding.data.state });
     binding.data.ack = reply.command?.id || null;
+    if (reply.deviceToken) {
+      binding.data.deviceToken = reply.deviceToken;
+      delete binding.data.password;
+    }
     await chrome.storage.local.set({ [key]: clientId });
+    await saveIdentity(binding);
     await save(binding);
     binding.online = true;
   } catch (error) {
     bindings.delete(windowId);
+    throw error;
+  } finally {
+    binding.pending = false;
+  }
+}
+
+// One-click restore from the popup: stored token identity, or a legacy
+// pre-1.6.18 clientId that the server still has registered (reclaim).
+async function restoreBinding(windowId, slot) {
+  if (bindings.has(windowId)) throw new Error('当前窗口已绑定。');
+  if (!Number.isInteger(slot) || slot < 1 || slot > 12) throw new Error('请选择编号。');
+  if ([...bindings.values()].some(binding => binding.data.slot === slot)) {
+    throw new Error('同一浏览器资料中的另一个窗口已使用此编号。');
+  }
+  const win = await chrome.windows.get(windowId);
+  if (win.type !== 'normal') throw new Error('请在普通浏览器窗口中绑定。');
+  const stored = await chrome.storage.local.get([identityKey(slot), clientKey(slot)]);
+  const identity = stored[identityKey(slot)];
+  const clientId = identity?.clientId || stored[clientKey(slot)];
+  if (!clientId) throw new Error('没有可恢复的绑定，请填写配对码绑定。');
+  const binding = runtime({
+    windowId, slot, clientId,
+    ...(identity?.deviceToken ? { deviceToken: identity.deviceToken } : { reclaim: true }),
+    state: emptyState(), ack: null, task: null, view: null
+  });
+  bindings.set(windowId, binding);
+  binding.pending = true;
+  try {
+    const reply = await api(binding, 'agent', { state: binding.data.state });
+    binding.data.ack = reply.command?.id || null;
+    if (reply.deviceToken) {
+      binding.data.deviceToken = reply.deviceToken;
+      delete binding.data.reclaim;
+    }
+    await saveIdentity(binding);
+    await save(binding);
+    binding.online = true;
+  } catch (error) {
+    bindings.delete(windowId);
+    if (['binding-invalid', 'occupied'].includes(error.code)) await clearIdentity(slot);
     throw error;
   } finally {
     binding.pending = false;
@@ -1101,6 +1268,7 @@ async function unbind(binding) {
   });
   bindings.delete(windowId);
   await chrome.storage.session.remove(prefix + windowId);
+  await clearIdentity(binding.data.slot);
 }
 
 async function handleMessage(message, sender) {
@@ -1141,7 +1309,7 @@ async function handleMessage(message, sender) {
   if (sender.url !== chrome.runtime.getURL('popup.html')) throw new Error('无效的扩展请求。');
   const binding = bindings.get(message.windowId);
   if (message.type === 'pairingSlots') {
-    const keys = Array.from({ length: 12 }, (_, i) => `fb-control-client:${i + 1}`);
+    const keys = Array.from({ length: 12 }, (_, i) => clientKey(i + 1));
     const local = await chrome.storage.local.get(keys);
     const clients = Object.fromEntries(keys.map((key, i) => [i + 1, local[key]]));
     const response = await fetch(`${base}/api/pairing-slots`, {
@@ -1155,8 +1323,23 @@ async function handleMessage(message, sender) {
       ? { ...entry, status: 'online' } : entry) };
   }
   if (message.type === 'bind') await bind(message);
+  if (message.type === 'restore') await restoreBinding(message.windowId, message.slot);
   if (message.type === 'unbind' && binding) await exclusive(binding, () => unbind(binding));
-  return { ok: true, binding: binding && { slot: binding.data.slot, online: binding.online } };
+  const current = bindings.get(message.windowId);
+  const activeSlots = new Set(Array.from(bindings.values(), entry => entry.data.slot));
+  const identities = await storedIdentities();
+  const stored = identities.filter(identity => !activeSlots.has(identity.slot))
+    .map(identity => identity.slot);
+  const local = await chrome.storage.local.get(
+    Array.from({ length: 12 }, (_, i) => clientKey(i + 1)));
+  const legacy = Array.from({ length: 12 }, (_, i) => i + 1)
+    .filter(slot => local[clientKey(slot)] && !activeSlots.has(slot) &&
+      !identities.some(identity => identity.slot === slot));
+  return {
+    ok: true,
+    binding: current && { slot: current.data.slot, online: current.online },
+    stored, legacy
+  };
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
@@ -1169,12 +1352,23 @@ chrome.windows.onRemoved.addListener(windowId => {
     const binding = bindings.get(windowId);
     if (!binding) return;
     binding.data.detached = true;
+    // Closing a window no longer unbinds: the stored identity reconnects
+    // automatically when a window for this slot appears again. Only the
+    // popup's 解除绑定 or a console-side unbind revokes the token.
     return exclusive(binding, async () => {
+      await saveIdentity(binding).catch(() => {});
       bindings.delete(windowId);
       await chrome.storage.session.remove(prefix + windowId);
-      await api(binding, 'unbind').catch(() => {});
     });
   }).catch(() => {});
+});
+
+chrome.windows.onCreated.addListener(() => {
+  initialized.then(() => setTimeout(() => restoreIdentities(), 1500)).catch(() => {});
+});
+chrome.windows.onFocusChanged.addListener(windowId => {
+  if (windowId === chrome.windows.WINDOW_ID_NONE) return;
+  initialized.then(() => restoreIdentities()).catch(() => {});
 });
 
 chrome.alarms.onAlarm.addListener(alarm => {

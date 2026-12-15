@@ -1,4 +1,4 @@
-// Avatar screening decision (v1.6.17): block only a clearly adult male face.
+// Avatar screening decision (v1.6.18): block only a clearly adult male face.
 // Conservative by design: anything ambiguous passes through to the normal flow.
 export const AVATAR_MALE_PROBABILITY = 0.85;
 export const AVATAR_MIN_AGE = 20;

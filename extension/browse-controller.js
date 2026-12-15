@@ -194,7 +194,7 @@ export async function driveBrowse(binding, save) {
   if (tab.windowId !== data.windowId) throw new Error('浏览标签页已移出绑定窗口，请将它移回原窗口。');
   const time = Date.now();
   if (run.tabId && run.tabId !== tab.id) {
-    data.state.message = '仅浏览 v1.6.7 · 当前标签页已切换，等待回到原标签页。';
+    data.state.message = '仅浏览 v1.6.8 · 当前标签页已切换，等待回到原标签页。';
     return;
   }
   await fitFeed(data, tab).catch(() => {});
@@ -209,19 +209,19 @@ export async function driveBrowse(binding, save) {
   if (!isFacebookHome(tab.url) && !run.detail && !run.commentUntil) {
     await chrome.tabs.update(tab.id, { url: facebookHome });
     run.current = false;
-    data.state.message = '仅浏览 v1.6.7 · 正在回到首页。';
+    data.state.message = '仅浏览 v1.6.8 · 正在回到首页。';
     return;
   }
   if (run.confirming) {
     const result = await call('confirmLike');
     if (result.liked) run.likes++;
-    else data.state.message = '仅浏览 v1.6.7 · 点赞结果尚未确认，本轮不重试。';
+    else data.state.message = '仅浏览 v1.6.8 · 点赞结果尚未确认，本轮不重试。';
     run.confirming = false;
   }
   if (run.commentUntil) {
     if (time < run.commentUntil) {
       if (!run.commentScrolled) { await call('scrollComments'); run.commentScrolled = true; }
-      data.state.message = '仅浏览 v1.6.7 · 正在查看评论 · 已看 ' + run.viewed + ' 条 · 已赞 ' + run.likes + ' 条 · 本轮 ' + run.batch + '/' + run.threshold;
+      data.state.message = '仅浏览 v1.6.8 · 正在查看评论 · 已看 ' + run.viewed + ' 条 · 已赞 ' + run.likes + ' 条 · 本轮 ' + run.batch + '/' + run.threshold;
       return;
     }
     await call('closeComments');
@@ -231,7 +231,7 @@ export async function driveBrowse(binding, save) {
   if (run.detail && !run.current) {
     run.detail = false;
     await chrome.tabs.update(tab.id, {url: facebookHome});
-    data.state.message = '仅浏览 v1.6.7 · 看完视频，正在返回首页。';
+    data.state.message = '仅浏览 v1.6.8 · 看完视频，正在返回首页。';
     await save(binding);
     return;
   }
@@ -254,7 +254,7 @@ export async function driveBrowse(binding, save) {
       : time >= run.until;
     if (!finished && !video.missing) {
       const left = watchingVideo ? Math.ceil(run.seconds - run.played) : Math.ceil((run.until - time) / 1000);
-      data.state.message = '仅浏览 v1.6.7 · ' + (watchingVideo && !video.playing ? '视频缓冲中，' : '') + '正在看' + run.kind + ' · 还剩 ' + Math.max(0, left) + ' 秒 · 已看 ' + run.viewed + ' 条 · 已赞 ' + run.likes + ' 条';
+      data.state.message = '仅浏览 v1.6.8 · ' + (watchingVideo && !video.playing ? '视频缓冲中，' : '') + '正在看' + run.kind + ' · 还剩 ' + Math.max(0, left) + ' 秒 · 已看 ' + run.viewed + ' 条 · 已赞 ' + run.likes + ' 条';
       return;
     }
     run.viewed++;
@@ -271,7 +271,7 @@ export async function driveBrowse(binding, save) {
       const result = await call('like');
       run.confirming = result.attempted === true;
       if (run.confirming) run.remainingLikes--;
-      else data.state.message = '仅浏览 v1.6.7 · ' + (result.reason || '当前帖子无法点赞') + ' · ' + (result.labels || []).join(' / ');
+      else data.state.message = '仅浏览 v1.6.8 · ' + (result.reason || '当前帖子无法点赞') + ' · ' + (result.labels || []).join(' / ');
     }
     if (Math.random() < .18) {
       const result = await call('comments');
@@ -287,7 +287,7 @@ export async function driveBrowse(binding, save) {
       data.state.message = '仅浏览 · 内容加载停滞，正在上下滚动重试。';
       return;
     }
-    data.state.message = result.jiggled ? '仅浏览 v1.6.7 · 内容加载停滞，正在上下滚动触发加载。' : result.waiting ? '仅浏览 v1.6.7 · 等待首页内容加载。' : '仅浏览 v1.6.7 · 正在向下浏览 · 已看 ' + run.viewed + ' 条 · 已赞 ' + run.likes + ' 条';
+    data.state.message = result.jiggled ? '仅浏览 v1.6.8 · 内容加载停滞，正在上下滚动触发加载。' : result.waiting ? '仅浏览 v1.6.8 · 等待首页内容加载。' : '仅浏览 v1.6.8 · 正在向下浏览 · 已看 ' + run.viewed + ' 条 · 已赞 ' + run.likes + ' 条';
     return;
   }
   delete run.scrollDiag;
@@ -303,7 +303,7 @@ export async function driveBrowse(binding, save) {
     }
   }
   run.until = time + run.seconds * 1000;
-  data.state.message = '仅浏览 v1.6.7 · 正在看' + run.kind + ' · ' + result.title;
+  data.state.message = '仅浏览 v1.6.8 · 正在看' + run.kind + ' · ' + result.title;
   await save(binding);
 }
 

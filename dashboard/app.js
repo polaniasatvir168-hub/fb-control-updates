@@ -360,7 +360,7 @@ function isRelevant(info, type) {
   if (!info.online) return false;
   const status = info.state?.status;
   switch (type) {
-    case 'retry': return status==='error' && info.state.canRetry && !info.browseOnly && info.clientVersion==='1.6.7';
+    case 'retry': return status==='error' && info.state.canRetry && !info.browseOnly && info.clientVersion==='1.6.8';
     case 'start': return ['idle', 'done', 'error'].includes(status);
     case 'pause': return ['running', 'cooldown'].includes(status);
     case 'resume': return status === 'paused';
@@ -507,7 +507,7 @@ function updateCard({ info, nodes }, [activity, activityLabel]) {
     ? `地区排除 ${count(state.regionSkipped)} · 头像屏蔽 ${count(state.avatarSkipped)} · 历史重复 ${count(state.duplicates)} · 无更新时间 ${count(state.missingUpdate)} · 日期读取失败 ${count(state.readFailed)}` : '';
   const reviewAge = review && state.attentionAt
     ? '待审核 ' + Math.max(0, Math.floor((Date.now() - state.attentionAt) / 60000)) + ' 分钟' : '';
-  const version = online ? (info.clientVersion ? '扩展 ' + info.clientVersion + (info.clientVersion==='1.6.7'?'':' · ⚠️ 扩展需重载/更新：请先在中控检查更新，再到 chrome://extensions 点重载（目标 1.6.7）') : '⚠️ 扩展版本未知，请到 chrome://extensions 重新加载连接器') : '';
+  const version = online ? (info.clientVersion ? '扩展 ' + info.clientVersion + (info.clientVersion==='1.6.8'?'':' · ⚠️ 扩展需重载/更新：请先在中控检查更新，再到 chrome://extensions 点重载（目标 1.6.8）') : '⚠️ 扩展版本未知，请到 chrome://extensions 重新加载连接器') : '';
   nodes.message.textContent = [info.news?.enabled&&newsText(info.news),version, info.browseOnly && online && !info.capabilities?.includes('browseOnly') ? '当前扩展未支持仅浏览，请更新并重新加载' : message, scanStats, reviewAge].filter(Boolean).join(' · ');
   const log = nodes.element.querySelector('.region-log');
   const entries = state?.regionLog || [];
@@ -640,7 +640,7 @@ function showLicense(){
 }
 setInterval(showLicense,500);
 
-// World clocks (v1.6.13, unchanged in v1.6.17): Beijing / Germany / UK / Australia (Sydney) / US (New York).
+// World clocks (v1.6.13, unchanged in v1.6.18): Beijing / Germany / UK / Australia (Sydney) / US (New York).
 // Uses the same serverTime-derived clockOffset as the license countdown.
 const worldClocks=[...document.querySelectorAll('#world-clocks .world-clock')].map(node=>({
   time:node.querySelector('time'),date:node.querySelector('small'),
@@ -655,7 +655,7 @@ function showWorldClocks(){
  }
 }
 showWorldClocks();setInterval(showWorldClocks,1000);
-// Weather (v1.6.15, unchanged in v1.6.17): Munich beside the Germany clock plus an expandable
+// Weather (v1.6.15, unchanged in v1.6.18): Munich beside the Germany clock plus an expandable
 // Europe / China-provinces panel below the clock strip. Local /api/weather
 // proxy, refreshed every 30 minutes; failures stay silent.
 const wxPanel=document.querySelector('#wx-panel'),wxToggle=document.querySelector('#wx-toggle');
