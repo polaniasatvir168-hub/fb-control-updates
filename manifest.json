@@ -1,26 +1,30 @@
 {
-  "version": "1.6.13",
-  "notes": "中控顶部增加世界时钟：北京/德国/英国/澳大利亚（悉尼）/美国（纽约）",
+  "version": "1.6.14",
+  "notes": "世界时钟增加天气：五城当前温度与天气状况",
   "files": [
     {
       "path": "server.js",
-      "sha256": "1f48460670f5f1b4eae2096c59f7db311799551060095a7e7aa41e0324a2c8a4"
+      "sha256": "f5d1252ae9e08ec9d03314a6797342c1aa3e82f8d69cbbf7fabb0f83cf5d05e1"
+    },
+    {
+      "path": "weather.js",
+      "sha256": "3b9b90904dddf3e1c2da1373e33940da45a073620ddd7a336ba388532c87e4cf"
     },
     {
       "path": "updater.js",
-      "sha256": "bd11c1d43829fb22c9e324e1f7f65469db156eae624dc9d8cc841fa32bd9e00a"
+      "sha256": "dafc5764eaf72abc224686c386f0e25b7e5c91ff306874053897ef18535747c2"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "c5281ad3a6039c9dac674c7f5837b4c1a3d8c598b51dc36cc87b95c79edfac33"
+      "sha256": "6fb9c9687065e1c69e4ef7e397585b14b4fbb574890a3af8359d1bfe69fdcd66"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "641bdf440d8980027b6e950c4e11e5e78baf774c662a7b2d9f21f15749e3cebd"
+      "sha256": "632b6e8255919930bdd7cb9104b67a175e83d7ffc57954cd9241e47f26991288"
     },
     {
       "path": "dashboard/styles.css",
-      "sha256": "d18be5562ccc3b2e75de0fc9271e14f6b18d1287c41b0683ae097fb2298868ce"
+      "sha256": "0f8d242dc95ecdcaf0218d6af7c8ee5dfab7e4b57a3e8a4f9f5626c1fb5a7d30"
     }
   ]
 }

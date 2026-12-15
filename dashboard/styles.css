@@ -489,6 +489,8 @@ html[data-palette=ocean] body .layout .card .card-actions [data-browse-toggle]{b
 .world-clock b{font-weight:600;color:#8fd8c7}
 .world-clock time{font:600 15px Consolas,"Microsoft YaHei",monospace;font-variant-numeric:tabular-nums;color:#f3f7ff}
 .world-clock small{color:#93a9c4;font-size:11px}
+.world-clock .wx{font-style:normal;font-size:12px;color:#c8dcf2}
+html.light .world-clock .wx{color:#40536e}
 html.light .world-clocks{background:#eef3fa;border-bottom-color:#dbe4f0;color:#33465e}
 html.light .world-clock b{color:#08794f}
 html.light .world-clock time{color:#17243b}

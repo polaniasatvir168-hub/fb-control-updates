@@ -10,7 +10,8 @@ const { createPosting } = require('./posting');
 const { MODES, MODE_NAMES, isMode, inferMode, normalizeTimerMode, browsingFlag, newsMode } = require('./modes');
 const dashboardAuth = require('./dashboard-auth')();
 const { createUpdater } = require('./updater');
-const DASHBOARD_VERSION = '1.6.13';
+const DASHBOARD_VERSION = '1.6.14';
+const weather = require('./weather').createWeather();
 
 const port = Number(process.env.FB_CONTROL_PORT || 8765);
 const host = '127.0.0.1';
@@ -891,6 +892,10 @@ async function route(req, res) {
   }
   if (req.method === 'GET' && pathname === '/api/status') {
     reply(res, getStatus());
+    return;
+  }
+  if (req.method === 'GET' && pathname === '/api/weather') {
+    reply(res, await weather.get());
     return;
   }
   if (req.method !== 'POST') throw new RequestError('找不到请求的功能。', 404);

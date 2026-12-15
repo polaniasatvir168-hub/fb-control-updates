@@ -640,7 +640,7 @@ function showLicense(){
 }
 setInterval(showLicense,500);
 
-// World clocks (v1.6.13): Beijing / Germany / UK / Australia (Sydney) / US (New York).
+// World clocks (v1.6.14): Beijing / Germany / UK / Australia (Sydney) / US (New York).
 // Uses the same serverTime-derived clockOffset as the license countdown.
 const worldClocks=[...document.querySelectorAll('#world-clocks .world-clock')].map(node=>({
   time:node.querySelector('time'),date:node.querySelector('small'),
@@ -655,6 +655,18 @@ function showWorldClocks(){
  }
 }
 showWorldClocks();setInterval(showWorldClocks,1000);
+// Weather beside each clock (v1.6.14): local /api/weather proxy, refreshed
+// every 30 minutes; failures stay silent and leave the clocks untouched.
+async function showWeather(){
+ try{
+  const data=await api('/api/weather',undefined,12000);
+  for(const c of data.cities||[]){
+   const node=document.querySelector(`#world-clocks .wx[data-city="${c.id}"]`);
+   if(node)node.textContent=`${c.icon} ${c.temp}°C${c.label?' '+c.label:''}`;
+  }
+ }catch{}
+}
+showWeather();setInterval(showWeather,30*60*1000);
 async function poll() {
   if (polling) return;
   polling = true;
