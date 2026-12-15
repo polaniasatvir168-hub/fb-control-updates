@@ -1411,6 +1411,26 @@ paletteControl.onchange=()=>{
  try{localStorage.setItem('dashboardPalette',paletteControl.value)}catch{}
 };
 paletteControl.onchange();
+// Brightness (v1.6.26): 40-100%, dim overlay (pointer-events:none) + dialog
+// filter, persisted; double-click the percentage to restore 100%.
+const brightnessControl = $('#brightness');
+const brightnessValue = $('#brightness-value');
+function clampBrightness(v){ v=parseInt(v,10); if(!Number.isFinite(v)) v=100; return Math.min(100,Math.max(40,v)); }
+function applyBrightness(v, save=true){
+  const b=clampBrightness(v);
+  document.documentElement.style.setProperty('--dashboard-brightness',String(b/100));
+  document.documentElement.style.setProperty('--dashboard-dim',String((100-b)/100));
+  document.documentElement.dataset.brightness=String(b);
+  brightnessControl.value=String(b);
+  brightnessValue.textContent=b+'%';
+  if(save){ try{localStorage.setItem('dashboardBrightness',String(b))}catch{} }
+  return b;
+}
+let savedBrightness=100;
+try{savedBrightness=clampBrightness(localStorage.getItem('dashboardBrightness'))}catch{}
+applyBrightness(savedBrightness,false);
+brightnessControl.addEventListener('input',()=>applyBrightness(brightnessControl.value));
+brightnessValue.addEventListener('dblclick',()=>applyBrightness(100));
 function paintTime(){
  $('#local-time').textContent=new Date().toLocaleString('zh-CN',{month:'long',day:'numeric',weekday:'long',hour:'2-digit',minute:'2-digit',hour12:false});
 }
