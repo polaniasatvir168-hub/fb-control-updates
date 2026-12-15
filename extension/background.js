@@ -529,7 +529,7 @@ async function avatarDataUrl(binding, url) {
 
 async function avatarCheck(binding, candidate, profile = false) {
   const url = typeof candidate === 'string' ? candidate : candidate?.avatar;
-  if (!url || !/^https:\/\//.test(url)) return { blocked: false, reason: 'no-avatar' };
+  if (!url || !/^https?:\/\//.test(url)) return { blocked: false, reason: profile ? 'no-avatar-profile' : 'no-avatar-search' };
   const cacheKey = (profile ? 'profile:' : 'search:') + url;
   if (avatarCache.has(cacheKey)) return avatarCache.get(cacheKey);
   let result;
@@ -692,8 +692,14 @@ async function skipProfileLocation(binding, locations, allowHometown = false) {
 async function skipProfileAvatar(binding, page) {
   const { task, state } = binding.data;
   if (task.config.avatarBlock === false) return false;
-  const url = page?.avatar || state.current.avatar || '';
-  const avatar = await avatarCheck(binding, url, true);
+  // Fallback chain: large profile avatar first, then the search-result
+  // thumbnail saved with the candidate — at least one source should yield
+  // a picture. A fetch failure on one source retries with the other.
+  let avatar = await avatarCheck(binding, page?.avatar || '', true);
+  if (!avatar.blocked && ['no-avatar-profile', 'fetch-failed'].includes(avatar.reason) &&
+      state.current.avatar && state.current.avatar !== page?.avatar) {
+    avatar = await avatarCheck(binding, state.current.avatar, true);
+  }
   state.avatarDiag = avatarDiagnostic(avatar);
   if (!avatar.blocked) return false;
   await release(binding);
@@ -931,7 +937,7 @@ async function watchManualRequest(binding) {
       return;
     }
     if (result?.changed || result?.error) {
-      state.message = '当前主页无法核对。请回到原主页，或在中控跳过。';
+      state.message = `当前主页无法核对（${result.error || '页面地址已变化'}）。请回到原主页，或在中控跳过。`;
       return;
     }
     if (result?.manualClicked && result.sent) {
@@ -1173,7 +1179,7 @@ async function refresh(binding) {
     if (binding.browseOnly && !data.post) {
       data.browseSince ||= now();
       try { await driveBrowse(binding, save); }
-      catch (error) { data.state.message = '仅浏览 v1.6.10 · ' + error.message; }
+      catch (error) { data.state.message = '仅浏览 v1.6.11 · ' + error.message; }
       await save(binding);
       return;
     }

@@ -1,50 +1,46 @@
 {
-  "version": "1.6.20",
-  "notes": "修复头像识别实机失效，状态显示识别结果/失败原因，扩展需重载",
+  "version": "1.6.21",
+  "notes": "修复取不到头像地址，扩展需重载",
   "files": [
     {
       "path": "server.js",
-      "sha256": "0ac56ce04b22c512c37ad21e147a3b37e71e8da2b7cdcf0bb118f4ac3d9fb755"
+      "sha256": "1fb690fcac1bab9d76beb61388891137f37da6da47f3cb00d41a82fb4c66df19"
     },
     {
       "path": "updater.js",
-      "sha256": "e3f50df4a3f56b0cbc53f4543e8dfc211260d92cab45701e5fa1e09ef548d528"
+      "sha256": "0141766ce898138385e94ad2e55484fe4da2292cef1760739fccc19a5754a779"
     },
     {
       "path": "weather.js",
-      "sha256": "3949187c761c0d0912202bd90d0e6ae8d35c26ce496f67182c1f24803e4820ea"
+      "sha256": "c7bfcf0e752215cafd406603771ca25c8a0cea4d7540dbc3640aecffdb20c81e"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "fce04f9a3c22c1650447094510e6469f7cd0633041547f39de543c519b08f79b"
+      "sha256": "a7f21e08bb5cc7a820043bfb7c497b5cdad72ba2bc112eb32af21540e175f623"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "bf770e7499662e2043f118888a56ad035713cb76cae3fefe4fc92a58dd1f6c88"
+      "sha256": "749b15ab3a8c0e2153bb835bc3f48c2df7034a1e15261a0c33f34222ecf301b7"
     },
     {
       "path": "extension/background.js",
-      "sha256": "d6cb1b896e1ebb036ac65793dfa97dee44abfd93cf7cc3c57bcadc524471df80"
+      "sha256": "1d998f7a81d3ffebfd9c581e6dabba0645ad44dc6a9336a5caa6becb5cdd8180"
     },
     {
       "path": "extension/browse-controller.js",
-      "sha256": "8c26cb3c2d4d926bc8418a3ff13338e322eca790e7a805c5d2c95dffac987679"
+      "sha256": "19de3507875a0c317b93478202312549de81cc04ed313bce6dffc14d57b71ed1"
     },
     {
       "path": "extension/page.js",
-      "sha256": "5fc2e7ba10c9bda58544c07d25dfc321d7705ba366d4dfd9acfc74134177b08b"
+      "sha256": "9880557b0dd0e39886f09eb15d9d24404ae67a9024aee87d0ca56fbf2bfc842f"
     },
     {
       "path": "extension/manifest.json",
-      "sha256": "afbb82ebf7efe7d7830e5575dd69ade62ab49aa879aa16afb947b672d4ca2529"
-    },
-    {
-      "path": "extension/avatar.js",
-      "sha256": "2da56a089fcd2b091b2eeaca1619d93fd414105c123549f31452951f170200e3"
+      "sha256": "8dcec64b9fd777c3052fb17a479084f4c055ef887415b18eb933e95e087284e2"
     },
     {
       "path": "extension/avatar-filter.js",
-      "sha256": "89ce562165d95fb9707210e61b854ae1ecc5c582986b4265b24f49cc4acb4ddf"
+      "sha256": "96e5da69ec6aeeb1dd694853eff99a05297cece10a01488acd9de7d51567c530"
     }
   ]
 }

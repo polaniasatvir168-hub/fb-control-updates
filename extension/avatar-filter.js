@@ -80,6 +80,8 @@ export function avatarDiagnostic(result) {
     case 'fetch-failed': return '头像识别失败：取图失败（放行）';
     case 'timeout': return '头像识别失败：识别超时（放行）';
     case 'no-avatar': return '头像识别失败：没取到头像地址（放行）';
+    case 'no-avatar-search': return '头像识别失败：搜索页没取到头像地址，进主页再认（放行）';
+    case 'no-avatar-profile': return '头像识别失败：主页没取到头像地址（放行）';
     case 'model-error': return `头像识别失败：模型错误${result.error ? `（${String(result.error).slice(0, 60)}）` : ''}（放行）`;
     default: return `头像识别失败：${result.reason || '未知原因'}（放行）`;
   }

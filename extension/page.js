@@ -21,6 +21,66 @@ export function searchPage(action, requestedUrl) {
     return null;
   }
 
+
+  // Avatar URL extraction (v1.6.21). Facebook renders profile pictures in
+  // several shapes: <img>, <svg><image href> (the common circular avatar —
+  // v1.6.20 only read <img>, so on the real machine no avatar URL was ever
+  // found and every check passed with 没取到头像地址）, background-image on a
+  // div/[role=img], srcset-only or lazy data-src images. Cover all of them;
+  // only http(s) fbcdn/facebook image URLs are accepted.
+  function avatarImageUrl(raw) {
+    if (!raw) return '';
+    try {
+      const url = new URL(String(raw).trim(), location.href);
+      if (!/^https?:$/.test(url.protocol)) return '';
+      if (!/(?:^|\.)fbcdn\.net$/i.test(url.hostname) &&
+          !/(?:^|\.)facebook\.com$/i.test(url.hostname)) return '';
+      return url.href;
+    } catch { return ''; }
+  }
+  function avatarSrcsetUrl(srcset) {
+    let best = '', bestWidth = -1;
+    for (const entry of String(srcset || '').split(',')) {
+      const [raw, descriptor] = entry.trim().split(/\s+/);
+      const width = descriptor?.endsWith('w') ? parseFloat(descriptor)
+        : descriptor?.endsWith('x') ? parseFloat(descriptor) * 100 : 0;
+      const url = avatarImageUrl(raw);
+      if (url && width >= bestWidth) { best = url; bestWidth = width; }
+    }
+    return best;
+  }
+  function avatarUrlFrom(scope) {
+    if (!scope) return '';
+    const found = [];
+    const push = (raw, score) => { const url = avatarImageUrl(raw); if (url) found.push({ url, score }); };
+    const elements = [scope, ...scope.querySelectorAll('img, svg image, image, [role="img"], div, span, i')];
+    for (const element of elements) {
+      const tag = element.tagName?.toLowerCase();
+      if (tag === 'img') {
+        push(element.currentSrc, 60);
+        push(avatarSrcsetUrl(element.getAttribute('srcset')), 70);
+        push(element.getAttribute('src'), 50);
+        for (const attr of ['data-src', 'data-original', 'data-lazy-src', 'data-url']) {
+          push(element.getAttribute(attr), 40);
+        }
+      } else if (tag === 'image') {
+        push(element.getAttribute('href'), 80);
+        push(element.getAttributeNS?.('http://www.w3.org/1999/xlink', 'href'), 80);
+        push(element.getAttribute('xlink:href'), 80);
+      }
+      const style = element.getAttribute?.('style') || '';
+      const inline = style.match(/background(?:-image)?\s*:[^;]*url\((['"]?)(.*?)\1\)/i);
+      if (inline) push(inline[2], 45);
+      else if (element.getAttribute?.('role') === 'img') {
+        const computed = getComputedStyle(element).backgroundImage || '';
+        const match = computed.match(/url\((['"]?)(.*?)\1\)/);
+        if (match) push(match[2], 45);
+      }
+    }
+    found.sort((a, b) => b.score - a.score);
+    return found[0]?.url || '';
+  }
+
   const items = new Map();
   const names = new Map();
   const nameLinks = new Map();
@@ -128,7 +188,19 @@ export function searchPage(action, requestedUrl) {
       url,
       name: names.get(url) || anchor.getAttribute('aria-label') || anchor.querySelector('img')?.alt || '',
       location: listedLocation(url, anchor),
-      avatar: anchor.querySelector('img')?.currentSrc || anchor.querySelector('img')?.src || ''
+      avatar: avatarUrlFrom(anchor) || (() => {
+        // The picture sometimes sits next to the link inside the result card.
+        for (let card = anchor.parentElement, level = 0; card && card !== root && level < 3; level += 1, card = card.parentElement) {
+          const others = [...card.querySelectorAll('a[href]')].some(link => {
+            const other = profileUrl(link);
+            return other && other !== url && items.has(other);
+          });
+          if (others) break;
+          const found = avatarUrlFrom(card);
+          if (found) return found;
+        }
+        return '';
+      })()
     })),
     position: scrolling.scrollTop,
     height: scrolling.scrollHeight,
@@ -156,9 +228,25 @@ export async function profilePage(action, input = {}) {
   function expectedPage() {
     if (!input.url) return true;
     const expected = new URL(input.url);
-    return expected.origin === location.origin &&
-      expected.pathname.replace(/\/$/, '') === location.pathname.replace(/\/$/, '') &&
-      expected.searchParams.get('id') === new URL(location.href).searchParams.get('id');
+    const sameHost = /(?:^|\.)facebook\.com$/i.test(expected.hostname) &&
+      /(?:^|\.)facebook\.com$/i.test(location.hostname);
+    if (!sameHost) return false;
+    const path = value => value.replace(/\/$/, '');
+    if (path(expected.pathname) === path(location.pathname) &&
+        expected.searchParams.get('id') === new URL(location.href).searchParams.get('id')) return true;
+    // Facebook often redirects profile.php?id=N to /username (or the reverse);
+    // the canonical link still names the same profile.
+    const canonical = document.querySelector('link[rel="canonical"]')?.href || '';
+    if (!canonical) return false;
+    try {
+      const canon = new URL(canonical);
+      return (path(canon.pathname) === path(expected.pathname) &&
+          canon.searchParams.get('id') === expected.searchParams.get('id')) ||
+        (path(canon.pathname) === path(location.pathname) &&
+          canon.searchParams.get('id') === new URL(location.href).searchParams.get('id') &&
+          Boolean(expected.searchParams.get('id')) === Boolean(canon.searchParams.get('id')) &&
+          path(expected.pathname) === '/profile.php');
+    } catch { return false; }
   }
 
   const nameElement = headings.find(element => clean(element.innerText) === input.name) || headings[0];
@@ -332,30 +420,107 @@ export async function profilePage(action, input = {}) {
     return fields;
   }
 
+
+  // Avatar URL extraction (v1.6.21). Facebook renders profile pictures in
+  // several shapes: <img>, <svg><image href> (the common circular avatar —
+  // v1.6.20 only read <img>, so on the real machine no avatar URL was ever
+  // found and every check passed with 没取到头像地址）, background-image on a
+  // div/[role=img], srcset-only or lazy data-src images. Cover all of them;
+  // only http(s) fbcdn/facebook image URLs are accepted.
+  function avatarImageUrl(raw) {
+    if (!raw) return '';
+    try {
+      const url = new URL(String(raw).trim(), location.href);
+      if (!/^https?:$/.test(url.protocol)) return '';
+      if (!/(?:^|\.)fbcdn\.net$/i.test(url.hostname) &&
+          !/(?:^|\.)facebook\.com$/i.test(url.hostname)) return '';
+      return url.href;
+    } catch { return ''; }
+  }
+  function avatarSrcsetUrl(srcset) {
+    let best = '', bestWidth = -1;
+    for (const entry of String(srcset || '').split(',')) {
+      const [raw, descriptor] = entry.trim().split(/\s+/);
+      const width = descriptor?.endsWith('w') ? parseFloat(descriptor)
+        : descriptor?.endsWith('x') ? parseFloat(descriptor) * 100 : 0;
+      const url = avatarImageUrl(raw);
+      if (url && width >= bestWidth) { best = url; bestWidth = width; }
+    }
+    return best;
+  }
+  function avatarUrlFrom(scope) {
+    if (!scope) return '';
+    const found = [];
+    const push = (raw, score) => { const url = avatarImageUrl(raw); if (url) found.push({ url, score }); };
+    const elements = [scope, ...scope.querySelectorAll('img, svg image, image, [role="img"], div, span, i')];
+    for (const element of elements) {
+      const tag = element.tagName?.toLowerCase();
+      if (tag === 'img') {
+        push(element.currentSrc, 60);
+        push(avatarSrcsetUrl(element.getAttribute('srcset')), 70);
+        push(element.getAttribute('src'), 50);
+        for (const attr of ['data-src', 'data-original', 'data-lazy-src', 'data-url']) {
+          push(element.getAttribute(attr), 40);
+        }
+      } else if (tag === 'image') {
+        push(element.getAttribute('href'), 80);
+        push(element.getAttributeNS?.('http://www.w3.org/1999/xlink', 'href'), 80);
+        push(element.getAttribute('xlink:href'), 80);
+      }
+      const style = element.getAttribute?.('style') || '';
+      const inline = style.match(/background(?:-image)?\s*:[^;]*url\((['"]?)(.*?)\1\)/i);
+      if (inline) push(inline[2], 45);
+      else if (element.getAttribute?.('role') === 'img') {
+        const computed = getComputedStyle(element).backgroundImage || '';
+        const match = computed.match(/url\((['"]?)(.*?)\1\)/);
+        if (match) push(match[2], 45);
+      }
+    }
+    found.sort((a, b) => b.score - a.score);
+    return found[0]?.url || '';
+  }
+
   function profileAvatar() {
-    // Large profile-picture URL for the second avatar check (v1.6.20).
+    // Large profile-picture URL for the second avatar check (v1.6.21):
+    // candidates are img / svg / [role=img] blocks, scored by size, name
+    // label and position next to the heading; wide cover photos are rejected.
     const heading = nameElement?.getBoundingClientRect();
     const candidates = [];
-    for (const img of root.querySelectorAll('img')) {
-      const src = img.currentSrc || img.src || '';
-      if (!/^https:\/\//.test(src) || img.closest('[role="dialog"], [role="feed"], [role="article"], nav')) continue;
-      const bounds = img.getBoundingClientRect();
-      if (bounds.width < 72 || bounds.height < 72 || !visible(img)) continue;
-      const label = clean(img.alt) + ' ' + clean(img.getAttribute('aria-label'));
+    for (const element of root.querySelectorAll('img, svg, [role="img"]')) {
+      if (element.closest('[role="dialog"], [role="feed"], [role="article"], nav')) continue;
+      const bounds = element.getBoundingClientRect();
+      if (bounds.width < 72 || bounds.height < 72 || !visible(element)) continue;
+      if (bounds.width > bounds.height * 2.2) continue; // cover photo, not avatar
+      const src = avatarUrlFrom(element);
+      if (!src) continue;
+      const label = clean(element.alt) + ' ' + clean(element.getAttribute('aria-label')) +
+        ' ' + clean(element.querySelector?.('img')?.alt);
       let score = Math.min(bounds.width, bounds.height);
       if (name && label.includes(name)) score += 500;
       if (/profile picture|头像|頭像|Profilbild/i.test(label)) score += 300;
       if (heading && Math.abs(bounds.top - heading.top) < 260 && bounds.left < heading.left + 40) score += 200;
+      if (Math.abs(bounds.width - bounds.height) < bounds.width * 0.25) score += 100;
       candidates.push({ src, score });
     }
     candidates.sort((a, b) => b.score - a.score);
     if (candidates.length) return candidates[0].src;
-    const og = document.querySelector('meta[property="og:image"]')?.content || '';
-    return /^https:\/\//.test(og) ? og : '';
+    for (const selector of ['meta[property="og:image"]', 'meta[property="og:image:url"]',
+        'meta[name="twitter:image"]', 'link[rel="image_src"]']) {
+      const found = avatarImageUrl(document.querySelector(selector)?.content ||
+        document.querySelector(selector)?.href);
+      if (found) return found;
+    }
+    return '';
   }
 
   if (action === 'identify') {
-    return { name, canonical: document.querySelector('link[rel="canonical"]')?.href || '', url: location.href, avatar: profileAvatar(), ...profileLocations() };
+    // The header/avatar may still be rendering; retry briefly before giving up.
+    let avatar = profileAvatar();
+    for (let attempt = 0; !avatar && attempt < 3; attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      avatar = profileAvatar();
+    }
+    return { name, canonical: document.querySelector('link[rel="canonical"]')?.href || '', url: location.href, avatar, ...profileLocations() };
   }
 
   if (action === 'clearBar') {
