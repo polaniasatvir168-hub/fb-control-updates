@@ -1,9 +1,9 @@
-// Offscreen avatar screening (v1.6.17). Runs face-api locally in an offscreen
+// Offscreen avatar screening (v1.6.19). Runs face-api locally in an offscreen
 // document (service workers have no canvas/WebGL). Avatar bytes arrive from the
 // background worker, are recognised here, and never leave the computer.
 import * as faceapi from './face-api.esm.js';
 import { tinyFaceDetectorWeights, ageGenderWeights } from './avatar-weights.js';
-import { decideAvatar } from './avatar-filter.js';
+import { AVATAR_MALE_PROBABILITY, AVATAR_PROFILE_MALE_PROBABILITY, avatarCropRects, decideAvatarPasses } from './avatar-filter.js';
 
 let modelsReady = null;
 let running = 0;
@@ -30,34 +30,52 @@ function loadModels() {
   return modelsReady;
 }
 
-async function recognise(dataUrl) {
+async function detectOn(bitmap, rect) {
+  // Enlarge small crops to at least 416px so tiny faces get enough pixels.
+  const scale = Math.max(1, 416 / Math.max(rect.width, rect.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(rect.width * scale);
+  canvas.height = Math.round(rect.height * scale);
+  canvas.getContext('2d').drawImage(bitmap, rect.x, rect.y, rect.width, rect.height,
+    0, 0, canvas.width, canvas.height);
+  const detections = await faceapi
+    .detectAllFaces(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.5 }))
+    .withAgeAndGender();
+  return detections.map(item => ({
+    gender: item.gender,
+    genderProbability: item.genderProbability,
+    age: item.age
+  }));
+}
+
+async function recognise(dataUrl, threshold) {
   await loadModels();
   const blob = await (await fetch(dataUrl)).blob();
   const bitmap = await createImageBitmap(blob);
   try {
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    canvas.getContext('2d').drawImage(bitmap, 0, 0);
-    const detections = await faceapi
-      .detectAllFaces(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }))
-      .withAgeAndGender();
-    return detections.map(item => ({
-      gender: item.gender,
-      genderProbability: item.genderProbability,
-      age: item.age
-    }));
+    // Multi-pass (v1.6.19): original, then enlarged centre/top crops for
+    // small faces in full-body avatars. Stops early once a pass blocks or
+    // a group photo (multiple faces) makes it ambiguous.
+    const rects = [{ x: 0, y: 0, width: bitmap.width, height: bitmap.height },
+      ...avatarCropRects(bitmap.width, bitmap.height)];
+    const passes = [];
+    for (const rect of rects) {
+      passes.push(await detectOn(bitmap, rect));
+      if (decideAvatarPasses(passes, threshold).blocked) break;
+      if (passes.some(detections => detections.length > 1)) break;
+    }
+    return passes;
   } finally {
     bitmap.close();
   }
 }
 
 // At most 2 recognitions at once; the rest queue here so search never stalls.
-function schedule(dataUrl) {
+function schedule(dataUrl, threshold) {
   return new Promise((resolve, reject) => {
     const job = () => {
       running += 1;
-      recognise(dataUrl).then(resolve, reject).finally(() => {
+      recognise(dataUrl, threshold).then(resolve, reject).finally(() => {
         running -= 1;
         queue.shift()?.();
       });
@@ -69,8 +87,9 @@ function schedule(dataUrl) {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type !== 'avatarCheck' || typeof message.dataUrl !== 'string') return undefined;
-  schedule(message.dataUrl)
-    .then(detections => sendResponse({ ok: true, detections, ...decideAvatar(detections) }))
+  const threshold = message.profile ? AVATAR_PROFILE_MALE_PROBABILITY : AVATAR_MALE_PROBABILITY;
+  schedule(message.dataUrl, threshold)
+    .then(passes => sendResponse({ ok: true, passes, ...decideAvatarPasses(passes, threshold) }))
     .catch(error => sendResponse({ ok: false, blocked: false, reason: 'error', error: String(error?.message || error) }));
   return true;
 });

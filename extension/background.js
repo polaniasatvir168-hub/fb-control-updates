@@ -430,7 +430,7 @@ async function nextGroup(binding) {
 }
 
 
-// Avatar screening (v1.6.18): local recognition in an offscreen document.
+// Avatar screening (v1.6.19): local recognition in an offscreen document.
 // Returns true only for a clearly adult male avatar; any failure passes.
 const avatarCache = new Map();
 let avatarDocReady = null;
@@ -447,10 +447,11 @@ function ensureAvatarDoc() {
   })().catch(error => { avatarDocReady = null; throw error; });
   return avatarDocReady;
 }
-async function avatarBlocked(candidate) {
-  const url = candidate.avatar;
+async function avatarBlocked(candidate, profile = false) {
+  const url = typeof candidate === 'string' ? candidate : candidate.avatar;
   if (!url || !/^https:\/\//.test(url)) return false;
-  if (avatarCache.has(url)) return avatarCache.get(url);
+  const cacheKey = (profile ? 'profile:' : 'search:') + url;
+  if (avatarCache.has(cacheKey)) return avatarCache.get(cacheKey);
   let blocked = false;
   try {
     const reply = await Promise.race([
@@ -465,16 +466,16 @@ async function avatarBlocked(candidate) {
         }
         const mime = response.headers.get('Content-Type')?.split(';')[0] || 'image/jpeg';
         await ensureAvatarDoc();
-        return chrome.runtime.sendMessage({ type: 'avatarCheck', dataUrl: `data:${mime};base64,${btoa(binary)}` });
+        return chrome.runtime.sendMessage({ type: 'avatarCheck', profile, dataUrl: `data:${mime};base64,${btoa(binary)}` });
       })(),
-      new Promise(resolve => setTimeout(() => resolve(null), 3000))
+      new Promise(resolve => setTimeout(() => resolve(null), profile ? 4000 : 3000))
     ]);
     blocked = reply?.blocked === true;
   } catch {
     blocked = false;
   }
   if (avatarCache.size >= 500) avatarCache.clear();
-  avatarCache.set(url, blocked);
+  avatarCache.set(cacheKey, blocked);
   return blocked;
 }
 
@@ -599,6 +600,24 @@ async function skipProfileLocation(binding, locations, allowHometown = false) {
   return true;
 }
 
+// Second avatar check on the opened profile (v1.6.19): the large profile
+// picture catches adult males the small search thumbnail missed (full-body
+// avatars). Blocked = auto-skip exactly like the region skip: release the
+// claim, count it, return to search. Any failure passes to manual review.
+async function skipProfileAvatar(binding, page) {
+  const { task, state } = binding.data;
+  if (task.config.avatarBlock === false) return false;
+  const url = page?.avatar || state.current.avatar || '';
+  if (!await avatarBlocked(url, true)) return false;
+  await release(binding);
+  task.avatarSkipped = (task.avatarSkipped || 0) + 1;
+  state.avatarSkipped = task.avatarSkipped;
+  task.phase = 'return';
+  task.nextAt = 0;
+  setState(binding, 'running', `头像屏蔽：成年男性（主页）· ${page?.name || state.current.name || '当前用户'}`);
+  return true;
+}
+
 async function identifyProfile(binding) {
   const { data } = binding;
   const { task, state } = data;
@@ -621,6 +640,7 @@ async function identifyProfile(binding) {
     return;
   }
   if (await skipProfileLocation(binding, page)) return;
+  if (await skipProfileAvatar(binding, page)) return;
   for (const alias of new Set([key, canonical].filter(Boolean))) {
     if (task.claims.includes(alias)) continue;
     const { claimed, reason } = await api(binding, 'claim', { url: alias });
@@ -1066,7 +1086,7 @@ async function refresh(binding) {
     if (binding.browseOnly && !data.post) {
       data.browseSince ||= now();
       try { await driveBrowse(binding, save); }
-      catch (error) { data.state.message = '仅浏览 v1.6.8 · ' + error.message; }
+      catch (error) { data.state.message = '仅浏览 v1.6.9 · ' + error.message; }
       await save(binding);
       return;
     }

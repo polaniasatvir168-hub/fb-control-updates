@@ -332,8 +332,30 @@ export async function profilePage(action, input = {}) {
     return fields;
   }
 
+  function profileAvatar() {
+    // Large profile-picture URL for the second avatar check (v1.6.19).
+    const heading = nameElement?.getBoundingClientRect();
+    const candidates = [];
+    for (const img of root.querySelectorAll('img')) {
+      const src = img.currentSrc || img.src || '';
+      if (!/^https:\/\//.test(src) || img.closest('[role="dialog"], [role="feed"], [role="article"], nav')) continue;
+      const bounds = img.getBoundingClientRect();
+      if (bounds.width < 72 || bounds.height < 72 || !visible(img)) continue;
+      const label = clean(img.alt) + ' ' + clean(img.getAttribute('aria-label'));
+      let score = Math.min(bounds.width, bounds.height);
+      if (name && label.includes(name)) score += 500;
+      if (/profile picture|头像|頭像|Profilbild/i.test(label)) score += 300;
+      if (heading && Math.abs(bounds.top - heading.top) < 260 && bounds.left < heading.left + 40) score += 200;
+      candidates.push({ src, score });
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    if (candidates.length) return candidates[0].src;
+    const og = document.querySelector('meta[property="og:image"]')?.content || '';
+    return /^https:\/\//.test(og) ? og : '';
+  }
+
   if (action === 'identify') {
-    return { name, canonical: document.querySelector('link[rel="canonical"]')?.href || '', url: location.href, ...profileLocations() };
+    return { name, canonical: document.querySelector('link[rel="canonical"]')?.href || '', url: location.href, avatar: profileAvatar(), ...profileLocations() };
   }
 
   if (action === 'clearBar') {

@@ -1,6 +1,6 @@
 'use strict';
 
-// In-console auto update (v1.6.18). Update files live in a public GitHub repo;
+// In-console auto update (v1.6.19). Update files live in a public GitHub repo;
 // the console fetches a manifest.json from raw.githubusercontent.com, downloads
 // the listed files, verifies every SHA256, backs up overwritten files under
 // <dataDir>/update-backup/<timestamp>/, then writes and restarts.

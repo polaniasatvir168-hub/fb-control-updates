@@ -1,54 +1,50 @@
 {
-  "version": "1.6.18",
-  "notes": "绑定持久化：绑一次自动重连，不用每次重新绑定，扩展需重载",
+  "version": "1.6.19",
+  "notes": "头像识别加强：主页大头像二次识别，成年男性自动跳过，扩展需重载",
   "files": [
     {
       "path": "server.js",
-      "sha256": "3c023f3d14e0af5281d877728c4e16c78221c0611ef44669582d39eccf21b50a"
+      "sha256": "8b1ea335638d39e92ea691ae1d88a348c1fa40a92a8388430a4666940acea602"
     },
     {
       "path": "updater.js",
-      "sha256": "b3990da1c0d42f21917269b01ee9dd13fdaa6199f2185d9dd421ecdda189cc3a"
+      "sha256": "a77375be203767885ca8c9669cfcb9dafa4051afb1b5b704f95a852c575de19c"
     },
     {
       "path": "weather.js",
-      "sha256": "45819cdb9b550d68c6cb40a873fe7f0ecc0025c5e31a344925862b202eb72c49"
+      "sha256": "97ba67c8840f35e268fef6dbb955d6ee632d53d961a3379100f8166e2216529a"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "e6cfe6c60d68403ee6211a4ca75fc48a800ba2e117421f07e7cd46a242356735"
+      "sha256": "d94c75e2790ae5cf202f3afd6e5d336abb7edf03477827e1494dad365be1b615"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "b2396d5947c8f3fcfd6a81b719e602eb7944debc89951e622f450b7bcab4bfcc"
+      "sha256": "bac47e83f6797aef645cd1b80b8a636d586e377f9b4536e62570b4a19e65370b"
     },
     {
       "path": "extension/background.js",
-      "sha256": "ee14ccb7bb106efa8f796b018154762f1f76c03f837c1e4ba913d014a8a87f6f"
+      "sha256": "f898af9a29e87b3c8ba240e5d21312821033e208917f9a3343f520093af812cc"
     },
     {
       "path": "extension/browse-controller.js",
-      "sha256": "d31d430b2921d148477eef078083c35f120b1c84e586cd6f5f92a8921315492e"
+      "sha256": "2982cb6be336258a1fafac9c5466379d11cacf0b0b403e9af14fc0c18bc130d8"
     },
     {
-      "path": "extension/avatar-filter.js",
-      "sha256": "f34ca800ecdab3cf2a804ffbde537f1f07b45047900edb5b300fa64bb79ba15e"
+      "path": "extension/page.js",
+      "sha256": "e7586feef448345f2a7bbabba3b90f1d2367d9d7fa788a6f681c8afcdda18108"
     },
     {
       "path": "extension/manifest.json",
-      "sha256": "2706baee005470816806ae36dff0c805538f001c3a176877dce65af8d57d7477"
+      "sha256": "5366f89eb4aba111c2b90b4d26ecde66f4acec53233d84fbb3b72f3eed3add00"
     },
     {
-      "path": "extension/popup.js",
-      "sha256": "7e876dd19b780f375271f55d057927c8922bde92b990a2dac5b7a04f011a07ed"
+      "path": "extension/avatar.js",
+      "sha256": "11a9660a1e4cb75a69571d77ff50e8b3684ddbe03d420249aab139d49ca53fed"
     },
     {
-      "path": "extension/popup.html",
-      "sha256": "0dc5e81e8f8c5f7c771c7b7752ae7799c793681579ffb43dcdbd1f4ac2668fdb"
-    },
-    {
-      "path": "extension/popup.css",
-      "sha256": "4763f6f406c09775dca58734576dfe727e3dd36b8cef097723dc3766e94795fd"
+      "path": "extension/avatar-filter.js",
+      "sha256": "62b901687c7801bf66e17b0fd7e346ec0ea5dc674e8d97b783837ec81fac7507"
     }
   ]
 }
