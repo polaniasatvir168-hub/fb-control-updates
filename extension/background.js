@@ -7,6 +7,7 @@ import { facebookUrl, parseUpdateDays, peopleSearch, profileKey } from './profil
 import { capturePostingNavigation, drivePosting, restoreFrozenSearch } from './posting-controller.js';
 import { driveBrowse } from './browse-controller.js';
 import { currentWorkTab } from './work-tab.js';
+import { avatarCacheable, avatarDiagnostic } from './avatar-filter.js';
 
 const base = 'http://127.0.0.1:8765';
 const prefix = 'fb-control-window:';
@@ -261,6 +262,7 @@ async function begin(binding, config) {
     deadline: now() + 20000, nextAt: now() + 700
   };
   setState(binding, 'running', '正在打开 Facebook 人员搜索。');
+  if (config.avatarBlock !== false) warmupAvatar(binding).catch(() => {});
 }
 
 function onHold(binding, message) {
@@ -430,10 +432,14 @@ async function nextGroup(binding) {
 }
 
 
-// Avatar screening (v1.6.19): local recognition in an offscreen document.
-// Returns true only for a clearly adult male avatar; any failure passes.
+// Avatar screening (v1.6.20): local recognition in an offscreen document.
+// Returns a result object { blocked, reason, face, ... }; any failure passes
+// but is reported with a reason code and shown on the console card, never
+// cached as a pass. v1.6.20 silently passed everyone on the real machine:
+// 3 passes at inputSize 416 on CPU always blew the 3-4s timeout.
 const avatarCache = new Map();
 let avatarDocReady = null;
+let avatarReady = false;
 function ensureAvatarDoc() {
   avatarDocReady ??= (async () => {
     const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
@@ -447,36 +453,111 @@ function ensureAvatarDoc() {
   })().catch(error => { avatarDocReady = null; throw error; });
   return avatarDocReady;
 }
-async function avatarBlocked(candidate, profile = false) {
-  const url = typeof candidate === 'string' ? candidate : candidate.avatar;
-  if (!url || !/^https:\/\//.test(url)) return false;
-  const cacheKey = (profile ? 'profile:' : 'search:') + url;
-  if (avatarCache.has(cacheKey)) return avatarCache.get(cacheKey);
-  let blocked = false;
+
+// Send to the offscreen document; if it was closed behind our back, recreate
+// it once and resend instead of failing the check.
+async function avatarMessage(message) {
+  await ensureAvatarDoc();
+  try {
+    return await chrome.runtime.sendMessage(message);
+  } catch {
+    avatarDocReady = null;
+    avatarReady = false;
+    await ensureAvatarDoc();
+    return chrome.runtime.sendMessage(message);
+  }
+}
+
+// Warm-up/self-test on search start: load models + one inference up front and
+// surface the result on the card （头像识别就绪 / 失败原因）.
+async function warmupAvatar(binding) {
+  const { state } = binding.data;
+  state.avatarDiag = '头像识别预热中…';
   try {
     const reply = await Promise.race([
-      (async () => {
-        const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
-        if (!response.ok) return null;
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        if (!bytes.length || bytes.length > 2 * 1024 * 1024) return null;
-        let binary = '';
-        for (let start = 0; start < bytes.length; start += 16384) {
-          binary += String.fromCharCode(...bytes.subarray(start, start + 16384));
-        }
-        const mime = response.headers.get('Content-Type')?.split(';')[0] || 'image/jpeg';
-        await ensureAvatarDoc();
-        return chrome.runtime.sendMessage({ type: 'avatarCheck', profile, dataUrl: `data:${mime};base64,${btoa(binary)}` });
-      })(),
-      new Promise(resolve => setTimeout(() => resolve(null), profile ? 4000 : 3000))
+      avatarMessage({ type: 'avatarWarmup' }),
+      new Promise(resolve => setTimeout(() => resolve(null), 20000))
     ]);
-    blocked = reply?.blocked === true;
-  } catch {
-    blocked = false;
+    if (reply?.ok) {
+      avatarReady = true;
+      state.avatarDiag = `头像识别就绪（${reply.backend || 'cpu'}）`;
+    } else {
+      state.avatarDiag = avatarDiagnostic(reply || { reason: 'timeout' });
+    }
+  } catch (error) {
+    state.avatarDiag = avatarDiagnostic({ reason: 'model-error', error: error.message });
   }
-  if (avatarCache.size >= 500) avatarCache.clear();
-  avatarCache.set(cacheKey, blocked);
-  return blocked;
+  await save(binding).catch(() => {});
+}
+
+// Page-context fallback fetch (self-contained: serialised into the tab).
+async function fetchAvatarInPage(url) {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    if (!blob.size || blob.size > 2 * 1024 * 1024) return null;
+    return await new Promise(resolve => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function avatarDataUrl(binding, url) {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error('http ' + response.status);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!bytes.length || bytes.length > 2 * 1024 * 1024) throw new Error('bad size');
+    let binary = '';
+    for (let start = 0; start < bytes.length; start += 16384) {
+      binary += String.fromCharCode(...bytes.subarray(start, start + 16384));
+    }
+    const mime = response.headers.get('Content-Type')?.split(';')[0] || 'image/jpeg';
+    return `data:${mime};base64,${btoa(binary)}`;
+  } catch {
+    // Fallback channel: fetch inside the Facebook page itself.
+    if (!binding) return null;
+    return execute(binding, fetchAvatarInPage, url).catch(() => null);
+  }
+}
+
+async function avatarCheck(binding, candidate, profile = false) {
+  const url = typeof candidate === 'string' ? candidate : candidate?.avatar;
+  if (!url || !/^https:\/\//.test(url)) return { blocked: false, reason: 'no-avatar' };
+  const cacheKey = (profile ? 'profile:' : 'search:') + url;
+  if (avatarCache.has(cacheKey)) return avatarCache.get(cacheKey);
+  let result;
+  try {
+    const dataUrl = await avatarDataUrl(binding, url);
+    if (!dataUrl) {
+      result = { blocked: false, reason: 'fetch-failed' };
+    } else {
+      // Cold start (models not warmed) gets 20s; warm checks 8s — CPU
+      // inference is ~1s/pass and crop passes only run on no-face.
+      const timeout = avatarReady ? 8000 : 20000;
+      const reply = await Promise.race([
+        avatarMessage({ type: 'avatarCheck', profile, dataUrl }),
+        new Promise(resolve => setTimeout(() => resolve(null), timeout))
+      ]);
+      result = reply && typeof reply === 'object' && reply.reason
+        ? { ...reply, blocked: reply.blocked === true }
+        : { blocked: false, reason: 'timeout' };
+      if (reply?.ok) avatarReady = true;
+    }
+  } catch (error) {
+    result = { blocked: false, reason: 'model-error', error: error.message };
+  }
+  if (avatarCacheable(result)) {
+    if (avatarCache.size >= 500) avatarCache.clear();
+    avatarCache.set(cacheKey, result);
+  }
+  return result;
 }
 
 async function scan(binding) {
@@ -512,13 +593,17 @@ async function scan(binding) {
       setState(binding, 'running', `地区跳过 ${task.regionSkipped} 人 · ${candidate.name || '当前用户'} · ${candidate.location}`);
       return;
     }
-    if (task.config.avatarBlock !== false && await avatarBlocked(candidate)) {
-      task.seen.push(candidate.url);
-      delete busy[candidate.url];
-      task.avatarSkipped = (task.avatarSkipped || 0) + 1;
-      state.avatarSkipped = task.avatarSkipped;
-      setState(binding, 'running', `头像屏蔽：成年男性 ${task.avatarSkipped} 人 · ${candidate.name || '当前用户'}`);
-      return;
+    if (task.config.avatarBlock !== false) {
+      const avatar = await avatarCheck(binding, candidate);
+      state.avatarDiag = avatarDiagnostic(avatar);
+      if (avatar.blocked) {
+        task.seen.push(candidate.url);
+        delete busy[candidate.url];
+        task.avatarSkipped = (task.avatarSkipped || 0) + 1;
+        state.avatarSkipped = task.avatarSkipped;
+        setState(binding, 'running', `头像屏蔽：成年男性 ${task.avatarSkipped} 人 · ${candidate.name || '当前用户'}`);
+        return;
+      }
     }
     const { claimed, reason } = await api(binding, 'claim', { url: candidate.url });
     if (!claimed && reason === 'busy') {
@@ -600,7 +685,7 @@ async function skipProfileLocation(binding, locations, allowHometown = false) {
   return true;
 }
 
-// Second avatar check on the opened profile (v1.6.19): the large profile
+// Second avatar check on the opened profile (v1.6.20): the large profile
 // picture catches adult males the small search thumbnail missed (full-body
 // avatars). Blocked = auto-skip exactly like the region skip: release the
 // claim, count it, return to search. Any failure passes to manual review.
@@ -608,7 +693,9 @@ async function skipProfileAvatar(binding, page) {
   const { task, state } = binding.data;
   if (task.config.avatarBlock === false) return false;
   const url = page?.avatar || state.current.avatar || '';
-  if (!await avatarBlocked(url, true)) return false;
+  const avatar = await avatarCheck(binding, url, true);
+  state.avatarDiag = avatarDiagnostic(avatar);
+  if (!avatar.blocked) return false;
   await release(binding);
   task.avatarSkipped = (task.avatarSkipped || 0) + 1;
   state.avatarSkipped = task.avatarSkipped;
@@ -1086,7 +1173,7 @@ async function refresh(binding) {
     if (binding.browseOnly && !data.post) {
       data.browseSince ||= now();
       try { await driveBrowse(binding, save); }
-      catch (error) { data.state.message = '仅浏览 v1.6.9 · ' + error.message; }
+      catch (error) { data.state.message = '仅浏览 v1.6.10 · ' + error.message; }
       await save(binding);
       return;
     }
@@ -1363,6 +1450,7 @@ async function handleMessage(message, sender) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.type === 'avatarCheck' || message?.type === 'avatarWarmup') return undefined;
   handleMessage(message, sender).then(respond, error => respond({ ok: false, error: error.message }));
   return true;
 });

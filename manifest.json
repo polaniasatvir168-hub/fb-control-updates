@@ -1,50 +1,50 @@
 {
-  "version": "1.6.19",
-  "notes": "头像识别加强：主页大头像二次识别，成年男性自动跳过，扩展需重载",
+  "version": "1.6.20",
+  "notes": "修复头像识别实机失效，状态显示识别结果/失败原因，扩展需重载",
   "files": [
     {
       "path": "server.js",
-      "sha256": "8b1ea335638d39e92ea691ae1d88a348c1fa40a92a8388430a4666940acea602"
+      "sha256": "0ac56ce04b22c512c37ad21e147a3b37e71e8da2b7cdcf0bb118f4ac3d9fb755"
     },
     {
       "path": "updater.js",
-      "sha256": "a77375be203767885ca8c9669cfcb9dafa4051afb1b5b704f95a852c575de19c"
+      "sha256": "e3f50df4a3f56b0cbc53f4543e8dfc211260d92cab45701e5fa1e09ef548d528"
     },
     {
       "path": "weather.js",
-      "sha256": "97ba67c8840f35e268fef6dbb955d6ee632d53d961a3379100f8166e2216529a"
+      "sha256": "3949187c761c0d0912202bd90d0e6ae8d35c26ce496f67182c1f24803e4820ea"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "d94c75e2790ae5cf202f3afd6e5d336abb7edf03477827e1494dad365be1b615"
+      "sha256": "fce04f9a3c22c1650447094510e6469f7cd0633041547f39de543c519b08f79b"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "bac47e83f6797aef645cd1b80b8a636d586e377f9b4536e62570b4a19e65370b"
+      "sha256": "bf770e7499662e2043f118888a56ad035713cb76cae3fefe4fc92a58dd1f6c88"
     },
     {
       "path": "extension/background.js",
-      "sha256": "f898af9a29e87b3c8ba240e5d21312821033e208917f9a3343f520093af812cc"
+      "sha256": "d6cb1b896e1ebb036ac65793dfa97dee44abfd93cf7cc3c57bcadc524471df80"
     },
     {
       "path": "extension/browse-controller.js",
-      "sha256": "2982cb6be336258a1fafac9c5466379d11cacf0b0b403e9af14fc0c18bc130d8"
+      "sha256": "8c26cb3c2d4d926bc8418a3ff13338e322eca790e7a805c5d2c95dffac987679"
     },
     {
       "path": "extension/page.js",
-      "sha256": "e7586feef448345f2a7bbabba3b90f1d2367d9d7fa788a6f681c8afcdda18108"
+      "sha256": "5fc2e7ba10c9bda58544c07d25dfc321d7705ba366d4dfd9acfc74134177b08b"
     },
     {
       "path": "extension/manifest.json",
-      "sha256": "5366f89eb4aba111c2b90b4d26ecde66f4acec53233d84fbb3b72f3eed3add00"
+      "sha256": "afbb82ebf7efe7d7830e5575dd69ade62ab49aa879aa16afb947b672d4ca2529"
     },
     {
       "path": "extension/avatar.js",
-      "sha256": "11a9660a1e4cb75a69571d77ff50e8b3684ddbe03d420249aab139d49ca53fed"
+      "sha256": "2da56a089fcd2b091b2eeaca1619d93fd414105c123549f31452951f170200e3"
     },
     {
       "path": "extension/avatar-filter.js",
-      "sha256": "62b901687c7801bf66e17b0fd7e346ec0ea5dc674e8d97b783837ec81fac7507"
+      "sha256": "89ce562165d95fb9707210e61b854ae1ecc5c582986b4265b24f49cc4acb4ddf"
     }
   ]
 }

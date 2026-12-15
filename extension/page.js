@@ -333,7 +333,7 @@ export async function profilePage(action, input = {}) {
   }
 
   function profileAvatar() {
-    // Large profile-picture URL for the second avatar check (v1.6.19).
+    // Large profile-picture URL for the second avatar check (v1.6.20).
     const heading = nameElement?.getBoundingClientRect();
     const candidates = [];
     for (const img of root.querySelectorAll('img')) {

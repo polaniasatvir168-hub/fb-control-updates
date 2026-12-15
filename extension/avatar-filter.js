@@ -1,4 +1,4 @@
-// Avatar screening decision (v1.6.19): block only a clearly adult male face.
+// Avatar screening decision (v1.6.20): block only a clearly adult male face.
 // Conservative by design: anything ambiguous passes through to the normal flow.
 export const AVATAR_MALE_PROBABILITY = 0.85;
 // Profile-page large avatar: slightly lower bar, the face is bigger/clearer.
@@ -24,7 +24,7 @@ export function decideAvatar(detections, threshold = AVATAR_MALE_PROBABILITY) {
   return { blocked: true, reason: 'adult-male' };
 }
 
-// Multi-pass decision (v1.6.19, small-face strengthening): the same avatar is
+// Multi-pass decision (v1.6.20, small-face strengthening): the same avatar is
 // recognised as-is plus on enlarged crops. Any pass with a single face over
 // the threshold blocks — unless some pass saw multiple faces (group photo),
 // which stays ambiguous and always passes.
@@ -51,4 +51,36 @@ export function avatarCropRects(width, height) {
     { x: Math.round((width - centreW) / 2), y: Math.round((height - centreH) / 2), width: centreW, height: centreH },
     { x: 0, y: 0, width, height: Math.round(height * 0.55) }
   ];
+}
+
+// v1.6.20 diagnostics: every check yields a reason code; the console card
+// shows the latest result so a silent pipeline failure is visible at once.
+// Definitive model verdicts may be cached; failures must not be (a timeout
+// cached as "pass" permanently whitelisted that avatar in v1.6.20).
+export const AVATAR_DEFINITIVE_REASONS = new Set([
+  'adult-male', 'not-male', 'low-probability', 'under-age', 'no-face', 'multiple-faces'
+]);
+export function avatarCacheable(result) {
+  return Boolean(result) && AVATAR_DEFINITIVE_REASONS.has(result.reason);
+}
+
+export function avatarDiagnostic(result) {
+  if (!result || typeof result !== 'object') return '头像识别失败：无结果（放行）';
+  const face = result.face || null;
+  const pct = face && Number.isFinite(face.genderProbability)
+    ? ` ${Math.round(face.genderProbability * 100)}%` : '';
+  const age = face && Number.isFinite(face.age) ? ` · 约${Math.round(face.age)}岁` : '';
+  switch (result.reason) {
+    case 'adult-male': return `头像识别：成年男性${pct}${age}，已屏蔽`;
+    case 'not-male': return `头像识别：女性${pct}${age}，放行`;
+    case 'low-probability': return `头像识别：疑似男性${pct}${age}（未达屏蔽线），放行`;
+    case 'under-age': return `头像识别：男性${pct}${age}（未成年），放行`;
+    case 'no-face': return '头像识别：未检测到脸，放行';
+    case 'multiple-faces': return '头像识别：多人脸（合影），放行';
+    case 'fetch-failed': return '头像识别失败：取图失败（放行）';
+    case 'timeout': return '头像识别失败：识别超时（放行）';
+    case 'no-avatar': return '头像识别失败：没取到头像地址（放行）';
+    case 'model-error': return `头像识别失败：模型错误${result.error ? `（${String(result.error).slice(0, 60)}）` : ''}（放行）`;
+    default: return `头像识别失败：${result.reason || '未知原因'}（放行）`;
+  }
 }
