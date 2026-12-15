@@ -640,7 +640,7 @@ function showLicense(){
 }
 setInterval(showLicense,500);
 
-// World clocks (v1.6.14): Beijing / Germany / UK / Australia (Sydney) / US (New York).
+// World clocks (v1.6.13, unchanged in v1.6.15): Beijing / Germany / UK / Australia (Sydney) / US (New York).
 // Uses the same serverTime-derived clockOffset as the license countdown.
 const worldClocks=[...document.querySelectorAll('#world-clocks .world-clock')].map(node=>({
   time:node.querySelector('time'),date:node.querySelector('small'),
@@ -655,14 +655,33 @@ function showWorldClocks(){
  }
 }
 showWorldClocks();setInterval(showWorldClocks,1000);
-// Weather beside each clock (v1.6.14): local /api/weather proxy, refreshed
-// every 30 minutes; failures stay silent and leave the clocks untouched.
+// Weather (v1.6.15): Munich beside the Germany clock plus an expandable
+// Europe / China-provinces panel below the clock strip. Local /api/weather
+// proxy, refreshed every 30 minutes; failures stay silent.
+const wxPanel=document.querySelector('#wx-panel'),wxToggle=document.querySelector('#wx-toggle');
+function setWxPanel(open){
+ wxPanel.hidden=!open;
+ wxToggle.setAttribute('aria-expanded',String(open));
+ wxToggle.textContent=open?'🌍 欧洲 / 中国省份天气 ▴':'🌍 欧洲 / 中国省份天气 ▾';
+ try{localStorage.setItem('fb-wx-panel',open?'1':'0')}catch{}
+}
+wxToggle.addEventListener('click',()=>setWxPanel(wxPanel.hidden));
+try{if(localStorage.getItem('fb-wx-panel')==='1')setWxPanel(true)}catch{}
+function wxItem(c){
+ const span=document.createElement('span');span.className='wx-item';
+ const b=document.createElement('b');b.textContent=c.name;
+ span.append(b,document.createTextNode(` ${c.icon} ${c.temp}°C${c.label?' '+c.label:''}`));
+ return span;
+}
 async function showWeather(){
  try{
-  const data=await api('/api/weather',undefined,12000);
-  for(const c of data.cities||[]){
-   const node=document.querySelector(`#world-clocks .wx[data-city="${c.id}"]`);
-   if(node)node.textContent=`${c.icon} ${c.temp}°C${c.label?' '+c.label:''}`;
+  const data=await api('/api/weather',undefined,20000);
+  if(data.munich){
+   const m=document.querySelector('#wx-munich');
+   m.textContent=`慕尼黑 ${data.munich.icon} ${data.munich.temp}°C${data.munich.label?' '+data.munich.label:''}`;
+  }
+  for(const [id,list] of [['#wx-europe',data.europe],['#wx-china',data.china]]){
+   if(list&&list.length)document.querySelector(id).replaceChildren(...list.map(wxItem));
   }
  }catch{}
 }

@@ -1,30 +1,30 @@
 {
-  "version": "1.6.14",
-  "notes": "世界时钟增加天气：五城当前温度与天气状况",
+  "version": "1.6.15",
+  "notes": "天气改版：慕尼黑+欧洲各国+中国各省份，时钟不变",
   "files": [
     {
       "path": "server.js",
-      "sha256": "f5d1252ae9e08ec9d03314a6797342c1aa3e82f8d69cbbf7fabb0f83cf5d05e1"
+      "sha256": "0cc3dd0ec229802e630afc081520edfc0f9e794f823bea46b65ee0ca68d33aa6"
     },
     {
       "path": "weather.js",
-      "sha256": "3b9b90904dddf3e1c2da1373e33940da45a073620ddd7a336ba388532c87e4cf"
+      "sha256": "4c199ebfda4edde6f1d942773849592c02ad6b1bc9b15aa416c85f1557d996c7"
     },
     {
       "path": "updater.js",
-      "sha256": "dafc5764eaf72abc224686c386f0e25b7e5c91ff306874053897ef18535747c2"
+      "sha256": "fb6fc07891ad782685c9be150acc27bc83df414013a8953603db481303989107"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "6fb9c9687065e1c69e4ef7e397585b14b4fbb574890a3af8359d1bfe69fdcd66"
+      "sha256": "9ae788d67900df2b9388f7ec1ad21c14ce654ad80dd701332e0d7fbb3959aea3"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "632b6e8255919930bdd7cb9104b67a175e83d7ffc57954cd9241e47f26991288"
+      "sha256": "13cc50263d1537e724567c8696b06fec2cd7de8d2cf7374328f452e6972f6281"
     },
     {
       "path": "dashboard/styles.css",
-      "sha256": "0f8d242dc95ecdcaf0218d6af7c8ee5dfab7e4b57a3e8a4f9f5626c1fb5a7d30"
+      "sha256": "39cd752f369105411f20d3f5c8dd8212608838daefe4e18fcb82cfb20e69db5d"
     }
   ]
 }

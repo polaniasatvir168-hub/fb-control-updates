@@ -496,3 +496,20 @@ html.light .world-clock b{color:#08794f}
 html.light .world-clock time{color:#17243b}
 html.light .world-clock small{color:#53657d}
 @media(max-width:510px){.world-clocks{padding-inline:11px;gap:4px 14px}}
+
+/* Weather panel: Europe + China provinces (v1.6.15) */
+.wx-toggle{margin-left:auto;background:none;border:1px solid #294367;border-radius:999px;color:#c8dcf2;font-size:12px;padding:2px 10px;cursor:pointer;white-space:nowrap}
+.wx-toggle:hover{border-color:#8fd8c7;color:#f3f7ff}
+.wx-panel{padding:8px clamp(16px,4vw,60px) 12px;background:#0a192bf5;border-bottom:1px solid #294367;color:#dbe9f7}
+.wx-panel[hidden]{display:none}
+.wx-panel h3{margin:6px 0 5px;font-size:12px;font-weight:600;color:#8fd8c7}
+.wx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:3px 14px}
+.wx-item{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c8dcf2}
+.wx-item b{font-weight:600;color:#f3f7ff}
+html.light .wx-toggle{border-color:#c4d2e4;color:#40536e}
+html.light .wx-toggle:hover{border-color:#08794f;color:#17243b}
+html.light .wx-panel{background:#eef3fa;border-bottom-color:#dbe4f0;color:#33465e}
+html.light .wx-panel h3{color:#08794f}
+html.light .wx-item{color:#40536e}
+html.light .wx-item b{color:#17243b}
+@media(max-width:510px){.wx-panel{padding-inline:11px}.wx-grid{grid-template-columns:repeat(auto-fill,minmax(138px,1fr))}}
