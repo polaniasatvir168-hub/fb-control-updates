@@ -87,3 +87,12 @@ html[data-palette] a{color:var(--accent)}
 html[data-palette] #license-clock{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel));border-color:var(--accent)}
 html[data-palette] #license-clock.urgent{background:#dc2626;color:#fff;border-color:#dc2626}
 html[data-palette] #news-panel{border-color:var(--edge)}
+
+/* Update reminder (v1.6.25): red badge + banner, readable in every palette */
+#check-update{position:relative}
+.update-badge{display:inline-block;width:9px;height:9px;border-radius:50%;background:#dc2626;margin-left:6px;vertical-align:super;box-shadow:0 0 0 2px var(--panel)}
+.update-badge[hidden]{display:none}
+.update-banner{display:flex;align-items:center;gap:8px;padding:8px clamp(16px,4vw,60px);background:#dc2626;color:#ffffff;font-weight:650;font-size:14px}
+.update-banner[hidden]{display:none}
+.update-banner-main{flex:1;text-align:left;background:none;border:0;color:#ffffff;font:inherit;cursor:pointer;padding:2px 0}
+.update-banner-close{background:none;border:0;color:#ffffff;font-size:16px;line-height:1;cursor:pointer;padding:2px 6px}

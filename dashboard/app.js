@@ -1233,8 +1233,9 @@ $('#save-plan').onclick=async()=>{
  try{await api('/api/timers',{targets,mode,start:$('#from-time').value,end:$('#to-time').value});await poll();$('#schedule').close()}catch(e){$('#plan-result').textContent=e.message}
 };
 
-// --- Auto update (v1.6.5) ---
+// --- Auto update (v1.6.5; reminder v1.6.25) ---
 let updateState=null;
+let updateBannerDismissedFor=null;
 function renderUpdate(view){
  updateState=view||updateState;
  if(!updateState)return;
@@ -1251,6 +1252,15 @@ function renderUpdate(view){
    status.textContent=updateState.configured?'点「检查更新」查看有没有新版。':'还没有设置更新源地址，请填入 manifest.json 的 raw 链接并保存。';
    $('#update-apply').hidden=true;
  }
+ // Reminder: red badge on the button + banner under the header. Closing the
+ // banner hides it for this version only; the badge stays until updated.
+ const available=Boolean(updateState.updateAvailable);
+ $('#update-badge').hidden=!available;
+ const banner=$('#update-banner');
+ if(available&&updateBannerDismissedFor!==updateState.version){
+   $('#update-banner-text').textContent='有新版本 v'+updateState.version+(updateState.notes?'：'+updateState.notes:'');
+   banner.hidden=false;
+ }else banner.hidden=true;
 }
 async function updateAction(action,extra={}){
  const status=$('#update-status');
@@ -1266,11 +1276,24 @@ async function updateAction(action,extra={}){
    return view;
  }catch(e){status.textContent=e.message;toast(e.message,true);}
 }
-$('#check-update').onclick=async()=>{
+async function openUpdateDialog(){
  $('#update-dialog').showModal();
  try{const data=await api('/api/status');renderUpdate(data.update);}catch(e){$('#update-status').textContent=e.message;}
  if(updateState?.configured)updateAction('check');
+}
+$('#check-update').onclick=openUpdateDialog;
+$('#update-banner-open').onclick=openUpdateDialog;
+$('#update-banner-close').onclick=()=>{
+ updateBannerDismissedFor=updateState?.version||null;
+ $('#update-banner').hidden=true;
 };
+// Auto-check on open + every 30 min so recipients see new versions without
+// clicking. Check only - never installs. Failures are silent.
+async function autoCheckUpdate(){
+ try{renderUpdate(await api('/api/update',{action:'check'},30000));}catch(e){}
+}
+autoCheckUpdate();
+setInterval(autoCheckUpdate,30*60*1000);
 $('#update-save-source').onclick=()=>updateAction('save-source',{url:$('#update-source').value.trim()});
 $('#update-check').onclick=()=>updateAction('check');
 $('#update-apply').onclick=()=>{

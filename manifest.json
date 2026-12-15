@@ -1,42 +1,26 @@
 {
-  "version": "1.6.24",
-  "notes": "10种简单配色，纯色背景无壁纸；扩展不用更新",
+  "version": "1.6.25",
+  "notes": "新增更新提醒：打开中控自动检查，有新版顶栏红点+提醒条；扩展不用更新",
   "files": [
     {
       "path": "server.js",
-      "sha256": "6146d52d51eba8cd714a1ef95d481d8330660488abc5a1aef3740e0ec31e9017"
+      "sha256": "2cde95b6ed67aaed704fdbc75af3ed00aef95ba41de93c211007791fa3241de4"
     },
     {
       "path": "updater.js",
-      "sha256": "6e2e04e63a248b1eac9a4b3f36293c00fdc0854c5a5dd5481d256a8dfa08ed8a"
-    },
-    {
-      "path": "weather.js",
-      "sha256": "0677570a23268cb926edead72f85968bd1e9d7ca48891fe0a64dfbaddc6abeaa"
+      "sha256": "068da5c61a61516f088169db8dd246da3e3fc57456d003211fea65eb66c1ee4d"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "d5e36aca9f818eb9d3032be3b285324e117ab709d40cfc0aafda8d838e35eb4d"
-    },
-    {
-      "path": "dashboard/effects.js",
-      "sha256": "e469a412aa06a57a1772318e3d34da98332553ae04e8629f6012ecb23f44c1a7"
+      "sha256": "cce677ecb948ce1d7504a55d941fb9f37969afac1bb2032941d8c3d8fc34fcf4"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "371e014d72b12d14b0c8c8240cc31c0eb4a4e6978ea72ebd51548ffdabc3f1ec"
+      "sha256": "2874edde478590f48d6635c84c8ec9904568e2dc778e0adf416a2650481dc287"
     },
     {
       "path": "dashboard/skins.css",
-      "sha256": "3125e17fc5041cd8054a35b7eee87459a68d2287f20bc464709451341653380a"
-    },
-    {
-      "path": "dashboard/skins.js",
-      "sha256": "c65e3543d46507649d35f2607b63aaab79b8079610703fd47eebc4eda80ad070"
-    },
-    {
-      "path": "dashboard/styles.css",
-      "sha256": "82f3c19c8ed9ed7b836c2dd37a9fe4d7d76dd643c0c4b11b79304b564ded8754"
+      "sha256": "ff0d15e2b2390a77edb5ec6381dfe01c54ec4da27220a56baaaf9ccbca5ec180"
     }
   ]
 }

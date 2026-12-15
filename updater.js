@@ -1,6 +1,7 @@
 'use strict';
 
-// In-console auto update (v1.6.24). Update files live in a public GitHub repo;
+// In-console auto update (v1.6.25: + update reminder - the dashboard
+// auto-checks on open and every 30 min, badge + banner, never auto-installs). Update files live in a public GitHub repo;
 // the console fetches a manifest.json from raw.githubusercontent.com, downloads
 // the listed files, verifies every SHA256, backs up overwritten files under
 // <dataDir>/update-backup/<timestamp>/, then writes and restarts.
@@ -119,12 +120,15 @@ function createUpdater({ appDir, dataDir, currentVersion, fetchImpl, getSource, 
   }
 
   function view() {
+    // Flatten lastCheck so /api/status also carries updateAvailable/version/
+    // notes; the dashboard reminder (badge + banner) renders from either.
     return {
       currentVersion,
       source: sourceUrl(),
       configured: Boolean(sourceUrl()),
       busy,
-      lastCheck
+      lastCheck,
+      ...(lastCheck || {})
     };
   }
 
