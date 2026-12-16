@@ -1,6 +1,6 @@
 {
   "version": "1.6.34",
-  "notes": "修复更新时间筛选：超期主页自动跳过不进人工审核；含人员搜索判定修复",
+  "notes": "修复更新时间筛选超期自动跳过、人员搜索判定、继续原搜索复用当前标签不新开",
   "files": [
     {
       "path": "server.js",
@@ -20,7 +20,7 @@
     },
     {
       "path": "extension/background.js",
-      "sha256": "7ca6ef3dce700de367db3dfab106e62fc1b66ef9c31859c29dc101f209fcd433"
+      "sha256": "04408771e618e36724751962fcc5d746717a32e40a8f54fb1ca98b6532b57ddb"
     },
     {
       "path": "extension/page.js",
@@ -33,6 +33,10 @@
     {
       "path": "extension/search-open.js",
       "sha256": "901240df7b344e366ac684f1288fc562c9ae496215b9abee5bd444c5c6ba85c0"
+    },
+    {
+      "path": "extension/work-tab.js",
+      "sha256": "52a30232ec8445109059af232bd285de47b44f0b0dccc8f057ae53e09ddd85fe"
     },
     {
       "path": "extension/manifest.json",

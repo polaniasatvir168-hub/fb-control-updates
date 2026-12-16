@@ -7,7 +7,7 @@ import { tileBounds } from './window-layout.js';
 import { decideUpdate, facebookUrl, parseUpdateDays, peopleSearch, profileKey } from './profile-data.js';
 import { capturePostingNavigation, drivePosting, restoreFrozenSearch } from './posting-controller.js';
 import { driveBrowse } from './browse-controller.js';
-import { currentWorkTab } from './work-tab.js';
+import { currentWorkTab, pickReusableTab } from './work-tab.js';
 import { avatarCacheable, avatarDiagnostic, decideMultiImage, largerAvatarVariants } from './avatar-filter.js';
 
 const base = 'http://127.0.0.1:8765';
@@ -265,16 +265,23 @@ async function release(binding) {
   if (binding.data.task) binding.data.task.claims = [];
 }
 
+async function reuseOrCreateTab(binding, url, { recordedId = null, active = false } = {}) {
+  const { data } = binding;
+  const tabs = await chrome.tabs.query({ windowId: data.windowId }).catch(() => []);
+  const tab = pickReusableTab(tabs, { windowId: data.windowId, recordedId,
+    excludeId: data.post?.dedicatedTab ? null : data.post?.tabId });
+  if (tab) {
+    await chrome.tabs.update(tab.id, { url, active });
+    return tab;
+  }
+  return chrome.tabs.create({ windowId: data.windowId, active, url });
+}
+
 async function begin(binding, config) {
   const { data } = binding;
   const searchUrl = peopleSearch(config);
-  let tab = await currentWorkTab(data.windowId, { allowOtherPage: !config.randomSearch });
-  if (config.randomSearch && tab && tab.id === data.post?.tabId) throw new Error('请等待当前标签页发帖结束。');
-  if (!tab || tab.id === data.post?.tabId) {
-    tab = await chrome.tabs.create({ windowId: data.windowId, active: false, url: searchUrl });
-  } else {
-    await chrome.tabs.update(tab.id, { url: searchUrl });
-  }
+  const tab = await reuseOrCreateTab(binding, searchUrl,
+    { recordedId: data.task?.tabId || null });
   data.state = emptyState();
   data.task = {
     phase: 'waitSearch', searchUrl, config, tabId: tab.id, seen: [], claims: [],
@@ -365,13 +372,13 @@ async function command(binding, entry) {
     }
     case 'retry': {
       if (status !== 'error' || !task?.searchUrl || !data.state.canRetry || data.post) throw new Error('当前无法恢复搜索。');
-      const tab = await chrome.tabs.create({ windowId: data.windowId, active: true, url: task.searchUrl });
+      const tab = await reuseOrCreateTab(binding, task.searchUrl, { recordedId: task.tabId, active: true });
       if (!task.counted && data.state.current) task.seen = task.seen.filter(url => url !== data.state.current.url && url !== task.retryUrl);
       Object.assign(task, { tabId: tab.id, phase: 'waitSearch', deadline: now()+30000, nextAt: now()+700,
         actualUrl: null, searchRetries: 0, searchAttempt: 0, endSince: null });
       data.state.current = null;
       data.state.canRetry = false;
-      setState(binding, 'running', '已重新打开原搜索，保留已检查记录。');
+      setState(binding, 'running', '已在当前标签页继续原搜索，保留已检查记录。');
       break;
     }
     case 'start':
@@ -1365,7 +1372,7 @@ async function recoverSearch(binding, error) {
   if (!url || !facebookUrl(url)) return false;
   task.searchRetries = (task.searchRetries || 0) + 1;
   if (missing) {
-    const replacement = await chrome.tabs.create({ windowId, active: false, url });
+    const replacement = await reuseOrCreateTab(binding, url, { recordedId: task.tabId });
     task.tabId = replacement.id;
   } else {
     await chrome.tabs.update(task.tabId, { url });

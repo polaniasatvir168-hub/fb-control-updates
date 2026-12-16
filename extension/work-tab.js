@@ -7,6 +7,27 @@ export function isFacebookHome(value) {
   return Boolean(url && (url.pathname === '/' || url.pathname === '/home.php'));
 }
 
+// Reuse before creating (v1.6.34): 继续原搜索 used to open a fresh tab
+// every click and windows piled up with Facebook tabs. Preference: the
+// recorded search tab, then the active Facebook tab, then any search
+// tab, then any Facebook/blank tab in the window. Never closes anything
+// — tabs the user opened by hand are left alone.
+export function pickReusableTab(tabs, { windowId, recordedId = null, excludeId = null } = {}) {
+  const usable = (tabs || []).filter(tab => Number.isSafeInteger(tab?.id) &&
+    tab.windowId === windowId && tab.id !== excludeId);
+  const urlOf = tab => tab.pendingUrl || tab.url || '';
+  const isFb = tab => Boolean(facebookUrl(urlOf(tab)));
+  const isBlank = tab => /^(?:about:blank|chrome:\/\/newtab\/?|edge:\/\/newtab\/?|about:newtab)$/i.test(urlOf(tab));
+  const isSearch = tab => { try { return /^\/search(?:\/|$)/.test(new URL(urlOf(tab)).pathname); } catch { return false; } };
+  return usable.find(tab => tab.id === recordedId && (isFb(tab) || isBlank(tab))) ||
+    usable.find(tab => tab.active && isFb(tab)) ||
+    usable.find(tab => isSearch(tab)) ||
+    usable.find(tab => isFb(tab)) ||
+    usable.find(tab => tab.active && isBlank(tab)) ||
+    usable.find(tab => isBlank(tab)) ||
+    null;
+}
+
 export async function currentWorkTab(windowId, { allowOtherPage = false } = {}) {
   const [tab] = await chrome.tabs.query({ windowId, active: true });
   if (!Number.isSafeInteger(tab?.id) || tab.windowId !== windowId) {
