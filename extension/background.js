@@ -287,7 +287,27 @@ async function begin(binding, config) {
 function onHold(binding, message) {
   const { data } = binding;
   data.task.phase = 'hold';
+  data.task.nextBarAt = 0;
   setState(binding, 'review', message);
+}
+
+// Overlay watchdog (v1.6.29): candidates on hold （未检测到资料弹窗 etc.)
+// previously got no on-page 跳过 bar at all — only manualReview injected
+// one — so they sat stuck unless skipped from the console. While a
+// candidate waits in review, keep re-injecting the bar if Facebook's SPA
+// re-render removed it; showBar is idempotent when already present.
+async function ensureReviewBar(binding) {
+  const { task, state } = binding.data;
+  if (!task || state.status !== 'review' || now() < (task.nextBarAt || 0)) return;
+  task.nextBarAt = now() + 2500;
+  try {
+    const shown = await execute(binding, profilePage, 'showBar', currentOptions(binding));
+    if (shown?.changed && !state.message.includes('浮层')) {
+      state.message += '（页面已变化，跳过浮层未显示，请在中控跳过）';
+    }
+  } catch {
+    // Tab may be navigating; next poll retries.
+  }
 }
 
 async function decide(binding, action, expectedUrl, key) {
@@ -580,6 +600,28 @@ async function avatarCheck(binding, candidate, profile = false) {
   return result;
 }
 
+// Try each avatar candidate in turn (v1.6.29): the top-ranked image is
+// sometimes not the avatar at all (real-machine clear frontal avatar came
+// back 未检测到脸）, so a no-face/wrong-image verdict on candidate 1 must not
+// end the check. Any candidate over the threshold blocks; the diagnostic
+// names the source that decided.
+async function avatarCheckCandidates(binding, urls, profile = false, label = '头像') {
+  const list = [...new Set((urls || []).filter(url => typeof url === 'string' && /^https?:\/\//.test(url)))].slice(0, 4);
+  if (!list.length) {
+    return { blocked: false, reason: profile ? 'no-avatar-profile' : 'no-avatar-search', source: label };
+  }
+  const rank = { 'adult-male': 6, 'not-male': 5, 'low-probability': 4, 'under-age': 4,
+    'multiple-faces': 3, 'no-face': 2, 'fetch-failed': 1, 'timeout': 1, 'model-error': 1 };
+  let best = null;
+  for (let index = 0; index < list.length; index += 1) {
+    const result = await avatarCheck(binding, list[index], profile);
+    result.source = list.length > 1 ? `${label}第${index + 1}候选` : label;
+    if (result.blocked) return result;
+    if (!best || (rank[result.reason] || 0) > (rank[best.reason] || 0)) best = result;
+  }
+  return best;
+}
+
 async function scan(binding) {
   const { data } = binding;
   const { task, state } = data;
@@ -614,7 +656,8 @@ async function scan(binding) {
       return;
     }
     if (task.config.avatarBlock !== false) {
-      const avatar = await avatarCheck(binding, candidate);
+      const avatar = await avatarCheckCandidates(binding,
+        candidate.avatars?.length ? candidate.avatars : [candidate.avatar], false, '搜索头像');
       state.avatarDiag = avatarDiagnostic(avatar);
       if (avatar.blocked) {
         task.seen.push(candidate.url);
@@ -642,6 +685,7 @@ async function scan(binding) {
     task.resultName = candidate.name;
     task.addAttempted = false;
     task.manualBarShown = false;
+    task.detailsRetries = 0;
     task.retriedOpen = false;
     task.nextRegionReviewAt = 0;
     task.reviewKey = crypto.randomUUID();
@@ -712,14 +756,13 @@ async function skipProfileLocation(binding, locations, allowHometown = false) {
 async function skipProfileAvatar(binding, page) {
   const { task, state } = binding.data;
   if (task.config.avatarBlock === false) return false;
-  // Fallback chain: large profile avatar first, then the search-result
-  // thumbnail saved with the candidate — at least one source should yield
-  // a picture. A fetch failure on one source retries with the other.
-  let avatar = await avatarCheck(binding, page?.avatar || '', true);
-  if (!avatar.blocked && ['no-avatar-profile', 'fetch-failed'].includes(avatar.reason) &&
-      state.current.avatar && state.current.avatar !== page?.avatar) {
-    avatar = await avatarCheck(binding, state.current.avatar, true);
-  }
+  // Candidate chain (v1.6.29): ranked profile-header images first, then the
+  // saved search thumbnail (rechecked at the lower profile threshold).
+  // Every candidate is tried — a no-face verdict on a wrong first image no
+  // longer ends the check.
+  const urls = [...(page?.avatars?.length ? page.avatars : [page?.avatar]),
+    state.current.avatar, ...(state.current.avatars || [])];
+  const avatar = await avatarCheckCandidates(binding, urls, true, '主页头像');
   state.avatarDiag = avatarDiagnostic(avatar);
   if (!avatar.blocked) return false;
   await release(binding);
@@ -817,11 +860,21 @@ async function readDetails(binding) {
     data.task.phase = 'finish';
     return;
   }
+  if (timeout && !result?.dialog && !result?.updated && (data.task.detailsRetries || 0) < 2) {
+    // The name click sometimes does not open the details dialog (real
+    // machine: female candidate stuck 14 min at 未检测到资料弹窗）. Retry
+    // opening it twice before handing over to manual review.
+    data.task.detailsRetries = (data.task.detailsRetries || 0) + 1;
+    await execute(binding, profilePage, 'openDetails', currentOptions(binding)).catch(() => {});
+    data.task.deadline = now() + data.task.config.modalWait * 1000;
+    setState(binding, 'running', `未检测到资料弹窗，正在重试打开（第${data.task.detailsRetries}次）…`);
+    return;
+  }
   if (timeout) {
 
     const message = result?.updated ? '弹窗显示的更新时间格式无法识别。请人工查看或跳过。'
       : result?.dialog ? '资料弹窗未显示主页更新时间。加入 Facebook 的日期不参与筛选，请人工查看或跳过。'
-      : '未检测到资料弹窗。请人工查看或跳过。';
+      : '未检测到资料弹窗（已重试打开）。请人工查看或跳过，页面右上角可点跳过。';
     data.state.readFailed = (data.state.readFailed || 0) + 1;
     onHold(binding, message);
   }
@@ -1052,6 +1105,10 @@ async function drive(binding) {
     await watchManualRequest(binding);
     return;
   }
+  if (state.status === 'review' && task.phase === 'hold') {
+    await ensureReviewBar(binding);
+    return;
+  }
   if (state.status === 'cooldown') {
     if (now() >= task.deadline) {
       await finishCooldown(binding);
@@ -1200,7 +1257,7 @@ async function refresh(binding) {
     if (binding.browseOnly && !data.post) {
       data.browseSince ||= now();
       try { await driveBrowse(binding, save); }
-      catch (error) { data.state.message = '仅浏览 v1.6.12 · ' + error.message; }
+      catch (error) { data.state.message = '仅浏览 v1.6.13 · ' + error.message; }
       await save(binding);
       return;
     }

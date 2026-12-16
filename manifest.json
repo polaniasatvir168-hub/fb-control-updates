@@ -1,30 +1,50 @@
 {
-  "version": "1.6.28",
-  "notes": "MY 新闻头条改中文展开列表（德国之声中文/纽约时报中文/FT中文网）；窗口备注名移到每个窗口卡片上点铅笔改；字体大小移到顶栏亮度旁；扩展不用更新",
+  "version": "1.6.29",
+  "notes": "修复头像屏蔽漏检：主页头像多候选依次识别、姓名带昵称不再卡住、资料弹窗自动重试、人工审核跳过浮层自动重现。扩展需在每个窗口重载到 1.6.13",
   "files": [
     {
       "path": "server.js",
-      "sha256": "15d1cf39fc8c3751a32e941dc8c3af7d1ed102bd4b78a0bd6ee6f8f22a4b2762"
+      "sha256": "4ec8335d673653c9bd969f1f4dc220957e8569d1941dc594083f7c850bd5a478"
     },
     {
       "path": "tools.js",
-      "sha256": "689c6544439a9476085d72301cbe8f590be106a1d475096303714e2fe47e0fed"
-    },
-    {
-      "path": "dashboard/index.html",
-      "sha256": "6966018d1d39f66c9d9537f2e764b06608f3bc070e92052b21b2c5f4192eca13"
+      "sha256": "8aeb8cf8a8682df2c90014649158a6776c19aa800ef06af850374a2c83adec20"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "c5b87be6387fb90d76832b26b34a3cba64f8bcb4bb06f06e64c7a37017ae484f"
+      "sha256": "4d3d6743cc304906c5e7903392be096314eea771cc2c9ec43411be78ff094e05"
+    },
+    {
+      "path": "dashboard/index.html",
+      "sha256": "86e282d772dee6498a7c2f8ba4531f249f559b74a03630b8d9fa70f5c0d62341"
     },
     {
       "path": "dashboard/tools.js",
-      "sha256": "729364e5dea3a329e872c296198bd8ae5be8b8344b9dc80310853c7ecc4dc165"
+      "sha256": "9bbf6656b31509b189b779b6c41e531e8c373474f0af7779483d7fed25a00c45"
     },
     {
-      "path": "dashboard/skins.css",
-      "sha256": "8a08ac966c59d03450f34e47714c0dc7c99e808023eae5c175250c0c8dbf5a27"
+      "path": "extension/avatar.js",
+      "sha256": "08e2a96100f1e7f4fd448c12f4df6434611dc9e8a9c07c0bbf62e0745ac612ce"
+    },
+    {
+      "path": "extension/avatar-filter.js",
+      "sha256": "d82c3497436ace4af892717fb9aee88c2187873f12c848874fb2e68f021d19c0"
+    },
+    {
+      "path": "extension/background.js",
+      "sha256": "92c1874a0c2b63a2c772f0faf12a44d432bf8cb60bffdb7b29a82ba6c255eac0"
+    },
+    {
+      "path": "extension/browse-controller.js",
+      "sha256": "1fd0f9fb9cafab8773c20edf1f6339dbf7aca9aba1ccbe6325a438118b39e6ca"
+    },
+    {
+      "path": "extension/manifest.json",
+      "sha256": "d4282378260d9e1c53b0e056351e66377609d58a8c6452109f4b1be6247586ba"
+    },
+    {
+      "path": "extension/page.js",
+      "sha256": "60701243e12da2a5ec88ab7103ac6b7cbdf11aea5ed5a3c9bcc54dfbbce8ac15"
     }
   ]
 }

@@ -1,10 +1,10 @@
 'use strict';
 
-// MY small tools (v1.6.28): password-gated panel with Chinese news list,
+// MY small tools (v1.6.29): password-gated panel with Chinese news list,
 // FX, crypto/metals/fuel, lunar calendar + holidays + huangli, Munich
 // sunrise/sunset + air, typing test, jokes, riddles and today key/click
 // counts. Window notes live on each card and font size in the top bar
-// (both moved out of MY in v1.6.28). Data from the local /api/tools proxy.
+// (both moved out of MY in v1.6.29). Data from the local /api/tools proxy.
 
 (function () {
   const $ = s => document.querySelector(s);

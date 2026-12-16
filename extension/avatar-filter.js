@@ -49,7 +49,10 @@ export function avatarCropRects(width, height) {
   const centreH = Math.round(height * 0.6);
   return [
     { x: Math.round((width - centreW) / 2), y: Math.round((height - centreH) / 2), width: centreW, height: centreH },
-    { x: 0, y: 0, width, height: Math.round(height * 0.55) }
+    { x: 0, y: 0, width, height: Math.round(height * 0.55) },
+    // Top-centre 70%: small faces in full-body avatars sit upper-centre
+    // (v1.6.29, after a full-body male leaked past centre/top crops).
+    { x: Math.round(width * 0.15), y: 0, width: Math.round(width * 0.7), height: Math.round(height * 0.7) }
   ];
 }
 
@@ -66,17 +69,18 @@ export function avatarCacheable(result) {
 
 export function avatarDiagnostic(result) {
   if (!result || typeof result !== 'object') return '头像识别失败：无结果（放行）';
+  const source = result.source ? `（${result.source}）` : '';
   const face = result.face || null;
   const pct = face && Number.isFinite(face.genderProbability)
     ? ` ${Math.round(face.genderProbability * 100)}%` : '';
   const age = face && Number.isFinite(face.age) ? ` · 约${Math.round(face.age)}岁` : '';
   switch (result.reason) {
-    case 'adult-male': return `头像识别：成年男性${pct}${age}，已屏蔽`;
-    case 'not-male': return `头像识别：女性${pct}${age}，放行`;
+    case 'adult-male': return `头像识别：成年男性${pct}${age}，已屏蔽${source}`;
+    case 'not-male': return `头像识别：女性${pct}${age}，放行${source}`;
     case 'low-probability': return `头像识别：疑似男性${pct}${age}（未达屏蔽线），放行`;
     case 'under-age': return `头像识别：男性${pct}${age}（未成年），放行`;
-    case 'no-face': return '头像识别：未检测到脸，放行';
-    case 'multiple-faces': return '头像识别：多人脸（合影），放行';
+    case 'no-face': return `头像识别：未检测到脸，放行${source}`;
+    case 'multiple-faces': return `头像识别：多人脸（合影），放行${source}`;
     case 'fetch-failed': return '头像识别失败：取图失败（放行）';
     case 'timeout': return '头像识别失败：识别超时（放行）';
     case 'no-avatar': return '头像识别失败：没取到头像地址（放行）';

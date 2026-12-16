@@ -49,8 +49,8 @@ export function searchPage(action, requestedUrl) {
     }
     return best;
   }
-  function avatarUrlFrom(scope) {
-    if (!scope) return '';
+  function avatarUrlsFrom(scope) {
+    if (!scope) return [];
     const found = [];
     const push = (raw, score) => { const url = avatarImageUrl(raw); if (url) found.push({ url, score }); };
     const elements = [scope, ...scope.querySelectorAll('img, svg image, image, [role="img"], div, span, i')];
@@ -78,7 +78,12 @@ export function searchPage(action, requestedUrl) {
       }
     }
     found.sort((a, b) => b.score - a.score);
-    return found[0]?.url || '';
+    const urls = [];
+    for (const item of found) if (!urls.includes(item.url)) urls.push(item.url);
+    return urls.slice(0, 3);
+  }
+  function avatarUrlFrom(scope) {
+    return avatarUrlsFrom(scope)[0] || '';
   }
 
   const items = new Map();
@@ -188,18 +193,23 @@ export function searchPage(action, requestedUrl) {
       url,
       name: names.get(url) || anchor.getAttribute('aria-label') || anchor.querySelector('img')?.alt || '',
       location: listedLocation(url, anchor),
-      avatar: avatarUrlFrom(anchor) || (() => {
-        // The picture sometimes sits next to the link inside the result card.
-        for (let card = anchor.parentElement, level = 0; card && card !== root && level < 3; level += 1, card = card.parentElement) {
-          const others = [...card.querySelectorAll('a[href]')].some(link => {
-            const other = profileUrl(link);
-            return other && other !== url && items.has(other);
-          });
-          if (others) break;
-          const found = avatarUrlFrom(card);
-          if (found) return found;
+      ...(() => {
+        // Up to 3 distinct avatar candidates (v1.6.29): the first URL is
+        // sometimes a wrong/blank image, so the checker tries each in turn.
+        const urls = avatarUrlsFrom(anchor);
+        if (!urls.length) {
+          // The picture sometimes sits next to the link inside the result card.
+          for (let card = anchor.parentElement, level = 0; card && card !== root && level < 3; level += 1, card = card.parentElement) {
+            const others = [...card.querySelectorAll('a[href]')].some(link => {
+              const other = profileUrl(link);
+              return other && other !== url && items.has(other);
+            });
+            if (others) break;
+            for (const found of avatarUrlsFrom(card)) if (!urls.includes(found)) urls.push(found);
+            if (urls.length) break;
+          }
         }
-        return '';
+        return { avatar: urls[0] || '', avatars: urls.slice(0, 3) };
       })()
     })),
     position: scrolling.scrollTop,
@@ -291,12 +301,32 @@ export async function profilePage(action, input = {}) {
     });
   }
 
+  // Names often carry a bracketed nickname on one page but not the other
+  // (v1.6.29 real-machine miss: 姓名未核对通过 blocked the whole review).
+  // Compare bracket-stripped, space/punctuation-free, case-folded forms.
+  function normalizeName(value) {
+    return clean(value).normalize('NFKC').toLowerCase()
+      .replace(/[\(\uff08\[\u3010][^\)\uff09\]\u3011]*[\)\uff09\]\u3011]/g, ' ')
+      .replace(/[\s\u00b7\u30fb.,'\u2019\u2018"\u201c\u201d\-\u2013\u2014_]+/g, '');
+  }
+  function nameMatches(text, names) {
+    const actual = normalizeName(text);
+    if (!actual) return false;
+    return names.some(expected => {
+      const wanted = normalizeName(expected);
+      return wanted && (actual === wanted || actual.startsWith(wanted) || wanted.startsWith(actual));
+    });
+  }
+
   function friendControls(allowAlternateHeading) {
     const profileRoot = document.querySelector('[role="main"], main') || document.body;
     const names = [input.name, input.resultName].filter(Boolean);
+    // The caller already verified this is the expected profile by URL /
+    // canonical link; a name-format difference must not block review then.
+    const urlVerified = Boolean(input.url) && expectedPage();
     const matchesHeading = element => visible(element) &&
       !element.closest('[role="dialog"], [role="feed"], [role="article"], nav') &&
-      (!names.length || names.includes(clean(element.innerText)));
+      (!names.length || urlVerified || nameMatches(element.innerText, names));
     let heading = [...profileRoot.querySelectorAll(headingSelector)].find(matchesHeading);
     if (!heading && allowAlternateHeading && names.length) {
       heading = [...profileRoot.querySelectorAll('h2, [role="heading"], span[dir="auto"]')]
@@ -327,6 +357,7 @@ export async function profilePage(action, input = {}) {
     clearInterval(globalThis.fbControlReviewCountdown?.timer);
     delete globalThis.fbControlReviewCountdown;
     document.querySelector('#fb-control-review-bar')?.remove();
+    delete globalThis.fbControlReviewBarSignature;
   }
 
   function startCountdown(host, caption, feedback, countdown) {
@@ -448,8 +479,8 @@ export async function profilePage(action, input = {}) {
     }
     return best;
   }
-  function avatarUrlFrom(scope) {
-    if (!scope) return '';
+  function avatarUrlsFrom(scope) {
+    if (!scope) return [];
     const found = [];
     const push = (raw, score) => { const url = avatarImageUrl(raw); if (url) found.push({ url, score }); };
     const elements = [scope, ...scope.querySelectorAll('img, svg image, image, [role="img"], div, span, i')];
@@ -477,13 +508,22 @@ export async function profilePage(action, input = {}) {
       }
     }
     found.sort((a, b) => b.score - a.score);
-    return found[0]?.url || '';
+    const urls = [];
+    for (const item of found) if (!urls.includes(item.url)) urls.push(item.url);
+    return urls.slice(0, 3);
+  }
+  function avatarUrlFrom(scope) {
+    return avatarUrlsFrom(scope)[0] || '';
   }
 
-  function profileAvatar() {
-    // Large profile-picture URL for the second avatar check (v1.6.21):
-    // candidates are img / svg / [role=img] blocks, scored by size, name
-    // label and position next to the heading; wide cover photos are rejected.
+  function profileAvatars() {
+    // Ranked large profile-picture candidates for the second avatar check
+    // (v1.6.29). v1.6.28 tried only the single best-scoring image; on the
+    // real machine that image was apparently not the avatar (clear frontal
+    // avatar reported 未检测到脸）, so return up to 3 and let the checker try
+    // each. Anchor on the header: avatar sits left of / level with the h1,
+    // is roughly square and usually circular-cropped; the wide cover photo
+    // above and the photos grid / post images below are excluded.
     const heading = nameElement?.getBoundingClientRect();
     const candidates = [];
     for (const element of root.querySelectorAll('img, svg, [role="img"]')) {
@@ -491,36 +531,50 @@ export async function profilePage(action, input = {}) {
       const bounds = element.getBoundingClientRect();
       if (bounds.width < 72 || bounds.height < 72 || !visible(element)) continue;
       if (bounds.width > bounds.height * 2.2) continue; // cover photo, not avatar
-      const src = avatarUrlFrom(element);
-      if (!src) continue;
+      if (heading) {
+        if (bounds.top > heading.bottom + 180) continue; // photos grid / posts below header
+        if (bounds.width > 320 && bounds.bottom < heading.top - 40) continue; // cover band above
+        if (bounds.left > heading.right + 40) continue; // right-side media, not header avatar
+      }
+      const urls = avatarUrlsFrom(element);
+      if (!urls.length) continue;
       const label = clean(element.alt) + ' ' + clean(element.getAttribute('aria-label')) +
-        ' ' + clean(element.querySelector?.('img')?.alt);
+        ' ' + clean(element.querySelector?.('img')?.alt) +
+        ' ' + clean(element.closest('a')?.getAttribute('aria-label'));
       let score = Math.min(bounds.width, bounds.height);
       if (name && label.includes(name)) score += 500;
       if (/profile picture|头像|頭像|Profilbild/i.test(label)) score += 300;
       if (heading && Math.abs(bounds.top - heading.top) < 260 && bounds.left < heading.left + 40) score += 200;
+      if (heading && bounds.bottom > heading.top - 160 && bounds.top < heading.bottom + 60) score += 150;
       if (Math.abs(bounds.width - bounds.height) < bounds.width * 0.25) score += 100;
-      candidates.push({ src, score });
+      const radius = parseFloat(getComputedStyle(element).borderRadius) || 0;
+      if (radius >= Math.min(bounds.width, bounds.height) * 0.4) score += 150; // circular crop
+      if (bounds.width >= 100 && bounds.width <= 280) score += 80;
+      for (const src of urls) candidates.push({ src, score });
     }
     candidates.sort((a, b) => b.score - a.score);
-    if (candidates.length) return candidates[0].src;
+    const urls = [];
+    for (const item of candidates) if (!urls.includes(item.src)) urls.push(item.src);
     for (const selector of ['meta[property="og:image"]', 'meta[property="og:image:url"]',
         'meta[name="twitter:image"]', 'link[rel="image_src"]']) {
       const found = avatarImageUrl(document.querySelector(selector)?.content ||
         document.querySelector(selector)?.href);
-      if (found) return found;
+      if (found && !urls.includes(found)) urls.push(found);
     }
-    return '';
+    return urls.slice(0, 3);
+  }
+  function profileAvatar() {
+    return profileAvatars()[0] || '';
   }
 
   if (action === 'identify') {
     // The header/avatar may still be rendering; retry briefly before giving up.
-    let avatar = profileAvatar();
-    for (let attempt = 0; !avatar && attempt < 3; attempt += 1) {
+    let avatars = profileAvatars();
+    for (let attempt = 0; !avatars.length && attempt < 3; attempt += 1) {
       await new Promise(resolve => setTimeout(resolve, 500));
-      avatar = profileAvatar();
+      avatars = profileAvatars();
     }
-    return { name, canonical: document.querySelector('link[rel="canonical"]')?.href || '', url: location.href, avatar, ...profileLocations() };
+    return { name, canonical: document.querySelector('link[rel="canonical"]')?.href || '', url: location.href, avatar: avatars[0] || '', avatars, ...profileLocations() };
   }
 
   if (action === 'clearBar') {
@@ -572,7 +626,7 @@ export async function profilePage(action, input = {}) {
   if (action === 'openDetails') {
     if (lastDialog) return { opened: true };
     const expectedNames = [input.name, input.resultName].filter(Boolean);
-    const normalize = value => clean(value).normalize('NFKC').toLowerCase();
+    const normalize = normalizeName;
     const candidates = [];
     for (const element of document.querySelectorAll('h1, h2, [role="heading"], span[dir="auto"], strong, div[role="button"], a')) {
       if (element.closest('nav, form, [role="banner"], [role="feed"], [role="article"]') || !visible(element)) continue;
@@ -612,7 +666,14 @@ export async function profilePage(action, input = {}) {
       currentCountdown.deadline === countdown.deadline && currentCountdown.remaining === countdown.remaining) return true;
     const watch = globalThis.fbControlManualReview;
     if (input.watchManualAdd && watch?.key === input.key && watch.host.isConnected && !watch.controller.signal.aborted) return true;
+    // Watchdog re-injection (v1.6.29): if the same bar is already on the
+    // page, keep it instead of rebuilding (no flicker, no lost feedback).
+    const signature = [input.key, input.canAdd ? 1 : 0, input.watchManualAdd ? 1 : 0].join('|');
+    const existingBar = document.querySelector('#fb-control-review-bar');
+    if (!countdown && existingBar?.isConnected &&
+        globalThis.fbControlReviewBarSignature === signature) return true;
     clearReviewBar();
+    globalThis.fbControlReviewBarSignature = signature;
     const host = document.createElement('div');
     host.id = 'fb-control-review-bar';
     host.style.cssText = 'position:fixed!important;inset:10px 12px auto auto!important;z-index:2147483647!important;';

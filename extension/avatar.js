@@ -53,8 +53,11 @@ async function detectOn(bitmap, rect) {
   canvas.height = Math.round(rect.height * scale);
   canvas.getContext('2d').drawImage(bitmap, rect.x, rect.y, rect.width, rect.height,
     0, 0, canvas.width, canvas.height);
+  // scoreThreshold 0.35 (v1.6.29): a real side-face avatar scored 0.48 on
+  // the original and was missed at 0.5; 0.35 caught it (male 95%) while a
+  // female sample stayed female 98%. 0.25 produced duplicate faces.
   const detections = await faceapi
-    .detectAllFaces(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }))
+    .detectAllFaces(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.35 }))
     .withAgeAndGender();
   return detections.map(item => ({
     gender: item.gender,
@@ -94,7 +97,7 @@ async function warmup() {
   canvas.height = 224;
   canvas.getContext('2d').fillRect(0, 0, 224, 224);
   await faceapi
-    .detectAllFaces(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }))
+    .detectAllFaces(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.35 }))
     .withAgeAndGender();
   return { ok: true, backend, ms: Date.now() - started };
 }
