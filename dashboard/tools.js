@@ -1,9 +1,10 @@
 'use strict';
 
-// MY small tools (v1.6.27): password-gated panel with window notes, font
-// size, FX, crypto/metals/fuel, lunar calendar + holidays + huangli, news
-// ticker, Munich sunrise/sunset + air, typing test, jokes, riddles and
-// today key/click counts. Market data comes from the local /api/tools proxy.
+// MY small tools (v1.6.28): password-gated panel with Chinese news list,
+// FX, crypto/metals/fuel, lunar calendar + holidays + huangli, Munich
+// sunrise/sunset + air, typing test, jokes, riddles and today key/click
+// counts. Window notes live on each card and font size in the top bar
+// (both moved out of MY in v1.6.28). Data from the local /api/tools proxy.
 
 (function () {
   const $ = s => document.querySelector(s);
@@ -11,26 +12,6 @@
   const MY_CODE = [49, 50, 51].map(c => String.fromCharCode(c)).join('');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtTime = at => at ? new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
-
-  // ---------- Font size (whole console, persisted) ----------
-  const fontControl = $('#my-font');
-  const fontValue = $('#my-font-value');
-  function clampFont(v) {
-    const n = parseInt(v, 10);
-    return Number.isFinite(n) ? Math.min(130, Math.max(90, n)) : 100;
-  }
-  function applyFont(v) {
-    const f = clampFont(v);
-    document.documentElement.style.setProperty('--dashboard-font-scale', String(f / 100));
-    document.documentElement.dataset.fontScale = String(f);
-    if (fontControl) fontControl.value = String(f);
-    if (fontValue) fontValue.textContent = f + '%';
-    try { localStorage.setItem('dashboardFontScale', String(f)); } catch {}
-    return f;
-  }
-  try { applyFont(localStorage.getItem('dashboardFontScale')); } catch { applyFont(100); }
-  if (fontControl) fontControl.addEventListener('input', () => applyFont(fontControl.value));
-  if (fontValue) fontValue.addEventListener('dblclick', () => applyFont(100));
 
   // ---------- Today key / click counts (this page only, daily reset) ----------
   const COUNT_KEY = 'fb-my-counts';
@@ -173,7 +154,7 @@
   });
   if (typingText) typingText.textContent = TYPING_TEXTS[0];
 
-  // ---------- Window notes (stored on the server) ----------
+  // ---------- Market / calendar rendering ----------
   async function apiJson(path, payload) {
     const options = { cache: 'no-store', signal: AbortSignal.timeout(15000) };
     if (payload !== undefined) {
@@ -186,38 +167,6 @@
     if (!res.ok) throw new Error(data.error || ('请求失败 ' + res.status));
     return data;
   }
-  async function renderNotes() {
-    const box = $('#my-notes');
-    if (!box) return;
-    try {
-      const status = await apiJson('/api/status');
-      box.innerHTML = '';
-      const grid = document.createElement('div');
-      grid.className = 'my-notes-grid';
-      for (const slot of status.slots) {
-        const label = document.createElement('label');
-        label.className = 'my-note-item';
-        const num = String(slot.slot).padStart(2, '0');
-        label.innerHTML = `<span>${num}</span>`;
-        const input = document.createElement('input');
-        input.maxLength = 30;
-        input.placeholder = '备注名';
-        input.value = slot.note || '';
-        input.setAttribute('aria-label', num + ' 号窗口备注名');
-        input.addEventListener('change', async () => {
-          input.disabled = true;
-          try { await apiJson('/api/window-note', { slot: slot.slot, note: input.value }); }
-          catch (e) { alert(e.message); }
-          finally { input.disabled = false; }
-        });
-        label.append(input);
-        grid.append(label);
-      }
-      box.append(grid);
-    } catch { box.textContent = '备注加载失败，关掉重开试试。'; }
-  }
-
-  // ---------- Market / calendar rendering ----------
   function renderCalendar(cal) {
     const node = $('#my-calendar');
     if (!node || !cal) return;
@@ -276,13 +225,18 @@
       meta.textContent = parts.length ? '（' + parts.join(' · ') + ' 更新）' : '';
     }
   }
-  function renderTicker(news) {
-    const track = $('#my-ticker-track');
-    if (!track) return;
-    if (!news || !news.list.length) { track.textContent = '新闻头条暂无数据源'; return; }
-    const items = news.list.map(n =>
-      `<a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">📰 [${esc(n.source)}] ${esc(n.title)}</a>`).join('<span class="my-ticker-sep">·</span>');
-    track.innerHTML = items + '<span class="my-ticker-sep">·</span>' + items;
+  function renderNews(news) {
+    const list = $('#my-news'), meta = $('#my-news-meta');
+    if (!list) return;
+    if (!news || !news.list.length) { list.innerHTML = '<li>新闻头条暂无数据源</li>'; return; }
+    if (meta) meta.textContent = `（${news.source} · ${fmtTime(news.updatedAt)} 更新）`;
+    list.innerHTML = news.list.map(n => {
+      const when = n.publishedAt
+        ? new Date(n.publishedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+        : '';
+      return `<li><a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` +
+        `<small>${esc(n.source)}${when ? ' · ' + when : ''}</small></li>`;
+    }).join('');
   }
   let toolsTimer = null;
   async function loadTools() {
@@ -292,9 +246,9 @@
       renderSunAir(data.sunAir);
       renderFx(data.fx);
       renderMarket(data);
-      renderTicker(data.news);
+      renderNews(data.news);
       const note = $('#my-source-note');
-      if (note) note.textContent = '数据来源：汇率 Frankfurter/欧洲央行 · 加密货币 CoinGecko · 金银 Gold API · 油价 Tankerkönig/MTS-K · 新闻 BBC/CNBC · 日出空气 Open-Meteo。抓不到时显示「暂无数据源」，不编数字。';
+      if (note) note.textContent = '数据来源：汇率 Frankfurter/欧洲央行 · 加密货币 CoinGecko · 金银 Gold API · 油价 Tankerkönig/MTS-K · 新闻 德国之声中文/纽约时报中文/FT中文网 · 日出空气 Open-Meteo。抓不到时显示「暂无数据源」，不编数字。';
     } catch {
       const note = $('#my-source-note');
       if (note) note.textContent = '数据加载失败，检查网络后关掉重开。';
@@ -309,7 +263,6 @@
     if (!myDialog) return;
     if (!myDialog.open) myDialog.showModal();
     renderCounts();
-    void renderNotes();
     void loadTools();
     if (toolsTimer) clearInterval(toolsTimer);
     toolsTimer = setInterval(() => { if (myDialog.open) void loadTools(); }, 5 * 60 * 1000);
@@ -347,5 +300,5 @@
   });
 
   // Exposed for tests.
-  window.__myTools = { clampFont, typingResult, JOKES, RIDDLES, shuffleBag, loadCounts };
+  window.__myTools = { typingResult, JOKES, RIDDLES, shuffleBag, loadCounts };
 })();

@@ -1,30 +1,30 @@
 {
-  "version": "1.6.27",
-  "notes": "新增 MY 小工具：顶栏 MY 密码打开，含窗口备注名、字体大小、全球汇率、加密货币涨幅、金价白银、慕尼黑油价、农历节假日黄历、新闻头条、日出日落空气、打字测试、笑话、脑筋急转弯、今日计数；扩展不用更新",
+  "version": "1.6.28",
+  "notes": "MY 新闻头条改中文展开列表（德国之声中文/纽约时报中文/FT中文网）；窗口备注名移到每个窗口卡片上点铅笔改；字体大小移到顶栏亮度旁；扩展不用更新",
   "files": [
     {
       "path": "server.js",
-      "sha256": "a2b88e5461e9ddfd4877487ea120f98c316323e3531cb3f461a0f161b6dcc555"
+      "sha256": "15d1cf39fc8c3751a32e941dc8c3af7d1ed102bd4b78a0bd6ee6f8f22a4b2762"
     },
     {
       "path": "tools.js",
-      "sha256": "9807657cfa29f2c28f36232c8cd436bec90d59a2a865e22dc3ccc258b1bf27f9"
+      "sha256": "689c6544439a9476085d72301cbe8f590be106a1d475096303714e2fe47e0fed"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "c02580373d4b7c04f228956d1a9debb0f43eaefc77c5aea0c0ef485dbab98b08"
+      "sha256": "6966018d1d39f66c9d9537f2e764b06608f3bc070e92052b21b2c5f4192eca13"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "367c09e0ed218ec9a8f11e08f4ae75f4730685f03b8b4980edeaaadd6a02ff38"
+      "sha256": "c5b87be6387fb90d76832b26b34a3cba64f8bcb4bb06f06e64c7a37017ae484f"
     },
     {
       "path": "dashboard/tools.js",
-      "sha256": "e2655d85f042bada7cf97ed6486fcf0bf8bc24a9541a8a0d29a7abef7415d8d2"
+      "sha256": "729364e5dea3a329e872c296198bd8ae5be8b8344b9dc80310853c7ecc4dc165"
     },
     {
       "path": "dashboard/skins.css",
-      "sha256": "ee91b343a09f895c8307937afeb92119ddf5805a8e1062cb7c27190ea6755fab"
+      "sha256": "8a08ac966c59d03450f34e47714c0dc7c99e808023eae5c175250c0c8dbf5a27"
     }
   ]
 }

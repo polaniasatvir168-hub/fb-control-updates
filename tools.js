@@ -1,6 +1,6 @@
 'use strict';
 
-// MY small tools (v1.6.27): market/news/sun-air data proxied + cached by the
+// MY small tools (v1.6.28): market/news/sun-air data proxied + cached by the
 // console server (free, no-key sources; failures keep the last good cache or
 // return null, never invented numbers), plus local lunar calendar / huangli /
 // holiday countdown computed with the built-in Chinese calendar.
@@ -19,12 +19,12 @@ const CRYPTO_IDS = ['bitcoin', 'ethereum', 'binancecoin', 'solana', 'ripple',
 const TTL = { fx: 30 * 60e3, crypto: 5 * 60e3, metals: 30 * 60e3, fuel: 30 * 60e3, news: 30 * 60e3, sunAir: 30 * 60e3 };
 
 async function fetchJson(fetchFn, url) {
-  const res = await fetchFn(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'FB-Control/1.6.27' } });
+  const res = await fetchFn(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'FB-Control/1.6.28' } });
   if (!res.ok) throw new Error('http ' + res.status);
   return res.json();
 }
 async function fetchText(fetchFn, url) {
-  const res = await fetchFn(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'FB-Control/1.6.27' } });
+  const res = await fetchFn(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'FB-Control/1.6.28' } });
   if (!res.ok) throw new Error('http ' + res.status);
   return res.text();
 }
@@ -91,10 +91,27 @@ function parseRss(xml, source, limit = 10) {
   for (const block of blocks) {
     const title = decodeXml((block.match(/<title>([\s\S]*?)<\/title>/) || [])[1]);
     const link = decodeXml((block.match(/<link>([\s\S]*?)<\/link>/) || [])[1]);
-    if (title && /^https?:\/\//.test(link)) items.push({ title, link, source });
+    const rawDate = decodeXml((block.match(/<pubDate>([\s\S]*?)<\/pubDate>/) ||
+      block.match(/<dc:date>([\s\S]*?)<\/dc:date>/) || [])[1]);
+    const ts = rawDate ? Date.parse(rawDate) : NaN;
+    if (title && /^https?:\/\//.test(link)) {
+      items.push({ title, link, source, publishedAt: Number.isFinite(ts) ? ts : null });
+    }
     if (items.length >= limit) break;
   }
   return items;
+}
+
+// Chinese-language headline sources (free, no key; verified 2026-12-16).
+const NEWS_SOURCES = [
+  { name: '德国之声中文', url: 'https://rss.dw.com/xml/rss-chi-all' },
+  { name: '纽约时报中文', url: 'https://cn.nytimes.com/rss/' },
+  { name: 'FT中文网', url: 'https://www.ftchinese.com/rss/feed' }
+];
+function mergeNews(perSource, limit = 18) {
+  const list = perSource.flat().filter(n => n && n.title && n.link);
+  list.sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
+  return list.slice(0, limit);
 }
 
 function aqiLabel(aqi) {
@@ -295,16 +312,12 @@ function createTools(fetchFn = fetch, now = Date.now) {
       'https://creativecommons.tankerkoenig.de/json/list.php?lat=' + MUNICH.lat + '&lng=' + MUNICH.lon +
       '&rad=5&sort=dist&type=all&apikey=00000000-0000-0000-0000-000000000002')),
     news: async () => {
-      const [bbc, cnbc] = await Promise.allSettled([
-        fetchText(fetchFn, 'https://feeds.bbci.co.uk/news/world/rss.xml'),
-        fetchText(fetchFn, 'https://www.cnbc.com/id/100003114/device/rss/rss.html')
-      ]);
-      const list = [
-        ...(bbc.status === 'fulfilled' ? parseRss(bbc.value, 'BBC', 8) : []),
-        ...(cnbc.status === 'fulfilled' ? parseRss(cnbc.value, 'CNBC', 8) : [])
-      ];
+      const settled = await Promise.allSettled(
+        NEWS_SOURCES.map(s => fetchText(fetchFn, s.url)));
+      const list = mergeNews(settled.map((r, i) =>
+        r.status === 'fulfilled' ? parseRss(r.value, NEWS_SOURCES[i].name, 8) : []));
       if (!list.length) throw new Error('news payload');
-      return { source: 'BBC / CNBC RSS', list };
+      return { source: NEWS_SOURCES.map(s => s.name).join(' / ') + ' RSS', list };
     },
     sunAir: async () => {
       const [sun, air] = await Promise.all([
@@ -327,7 +340,7 @@ function createTools(fetchFn = fetch, now = Date.now) {
 
 module.exports = {
   FX_SYMBOLS, CRYPTO_IDS, TTL,
-  parseFx, parseCrypto, parseMetal, parseFuel, parseRss, parseSunAir, aqiLabel,
+  parseFx, parseCrypto, parseMetal, parseFuel, parseRss, mergeNews, NEWS_SOURCES, parseSunAir, aqiLabel,
   lunarOf, dayGanzhi, huangli, easterSunday, lunarFestival, upcomingHolidays, calendarInfo,
   createTools
 };

@@ -480,7 +480,13 @@ function updateCard({ info, nodes }, [activity, activityLabel]) {
   nodes.element.classList.toggle('hit', hit);
   nodes.chip.textContent = activityLabel || labels[status] || status;
   const noteNode = nodes.element.querySelector('.window-note');
-  if (noteNode) { noteNode.textContent = info.note || ''; noteNode.hidden = !info.note; }
+  if (noteNode && !nodes.element.classList.contains('note-editing')) {
+    noteNode.textContent = info.note || '';
+    noteNode.hidden = !info.note;
+    noteNode.title = info.note ? '备注名：' + info.note + '（点铅笔改名）' : '';
+    const noteInput = nodes.element.querySelector('.window-note-input');
+    if (noteInput && document.activeElement !== noteInput) noteInput.value = info.note || '';
+  }
   nodes.checked.textContent = count(state?.checked);
   nodes.hits.textContent = count(state?.hits);
   nodes.selection.checked = selected.has(slot);
@@ -857,6 +863,51 @@ function createCards() {
     for (const button of buttons) {
       button.addEventListener('click', () => { void slotAction(slot, button.dataset.action); });
     }
+    // Window note (v1.6.28: moved out of MY onto the card): pencil or the
+    // note label opens an inline input; Enter/blur saves to the server
+    // (empty clears back to default), Esc cancels.
+    const noteLabel = element.querySelector('.window-note');
+    const noteEdit = element.querySelector('.window-note-edit');
+    const noteInput = element.querySelector('.window-note-input');
+    const startNoteEdit = () => {
+      noteInput.value = slots.get(slot).info.note || '';
+      element.classList.add('note-editing');
+      noteLabel.hidden = true;
+      noteEdit.hidden = true;
+      noteInput.hidden = false;
+      noteInput.focus();
+      noteInput.select();
+    };
+    const endNoteEdit = () => {
+      element.classList.remove('note-editing');
+      noteInput.hidden = true;
+      noteEdit.hidden = false;
+      const note = slots.get(slot).info.note || '';
+      noteLabel.textContent = note;
+      noteLabel.hidden = !note;
+    };
+    let noteSaving = false;
+    const saveNote = async () => {
+      if (noteSaving || noteInput.hidden) return;
+      noteSaving = true;
+      const note = noteInput.value.trim().slice(0, 30);
+      try {
+        const saved = await api('/api/window-note', { slot, note });
+        slots.get(slot).info.note = saved.note;
+        endNoteEdit();
+        toast(note ? `${numberLabel(slot)} 号窗口备注名已保存：${note}` : `${numberLabel(slot)} 号窗口备注名已清空。`);
+      } catch (error) {
+        endNoteEdit();
+        alert(error.message);
+      } finally { noteSaving = false; void poll(); }
+    };
+    noteEdit.addEventListener('click', startNoteEdit);
+    noteLabel.addEventListener('click', startNoteEdit);
+    noteInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); void saveNote(); }
+      else if (event.key === 'Escape') { event.preventDefault(); endNoteEdit(); }
+    });
+    noteInput.addEventListener('blur', () => { void saveNote(); });
     const searchToggle = element.querySelector('[data-search-toggle]');
     const postToggle = element.querySelector('[data-post-toggle]');
     searchToggle.addEventListener('click', () => { void slotAction(slot, searchAction(slots.get(slot).info)); });
@@ -1433,6 +1484,26 @@ try{savedBrightness=clampBrightness(localStorage.getItem('dashboardBrightness'))
 applyBrightness(savedBrightness,false);
 brightnessControl.addEventListener('input',()=>applyBrightness(brightnessControl.value));
 brightnessValue.addEventListener('dblclick',()=>applyBrightness(100));
+// Font size (v1.6.27 in MY; moved to the top bar in v1.6.28): 90-130%,
+// whole-console zoom, persisted (same localStorage key as before);
+// double-click the percentage to restore 100%.
+const fontControl = $('#font-size');
+const fontValue = $('#font-size-value');
+function clampFont(v){ v=parseInt(v,10); if(!Number.isFinite(v)) v=100; return Math.min(130,Math.max(90,v)); }
+function applyFont(v, save=true){
+  const f=clampFont(v);
+  document.documentElement.style.setProperty('--dashboard-font-scale',String(f/100));
+  document.documentElement.dataset.fontScale=String(f);
+  fontControl.value=String(f);
+  fontValue.textContent=f+'%';
+  if(save){ try{localStorage.setItem('dashboardFontScale',String(f))}catch{} }
+  return f;
+}
+let savedFont=100;
+try{savedFont=clampFont(localStorage.getItem('dashboardFontScale'))}catch{}
+applyFont(savedFont,false);
+fontControl.addEventListener('input',()=>applyFont(fontControl.value));
+fontValue.addEventListener('dblclick',()=>applyFont(100));
 function paintTime(){
  $('#local-time').textContent=new Date().toLocaleString('zh-CN',{month:'long',day:'numeric',weekday:'long',hour:'2-digit',minute:'2-digit',hour12:false});
 }

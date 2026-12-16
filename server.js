@@ -9,7 +9,7 @@ const { spawn } = require('node:child_process');
 const { createPosting } = require('./posting');
 const { MODES, MODE_NAMES, isMode, inferMode, normalizeTimerMode, browsingFlag, newsMode } = require('./modes');
 const { createUpdater } = require('./updater');
-const DASHBOARD_VERSION = '1.6.27';
+const DASHBOARD_VERSION = '1.6.28';
 const weather = require('./weather').createWeather();
 const tools = require('./tools').createTools();
 
@@ -909,7 +909,9 @@ async function route(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+  // script-src hash = the dashboard head pre-paint inline script (palette/
+  // brightness/font), so it is not blocked by CSP and first paint is correct.
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'sha256-h4xZniUs9YD779H9ZY9iQlCbTSdy7MdvBNkUDSEzjyU='; frame-ancestors 'none'; base-uri 'none'");
   if (req.headers.host !== `${host}:${port}`) {
     throw new RequestError('通过 127.0.0.1 访问中控台。', 403);
   }
