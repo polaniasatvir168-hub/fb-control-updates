@@ -9,7 +9,7 @@ const { spawn } = require('node:child_process');
 const { createPosting } = require('./posting');
 const { MODES, MODE_NAMES, isMode, inferMode, normalizeTimerMode, browsingFlag, newsMode } = require('./modes');
 const { createUpdater } = require('./updater');
-const DASHBOARD_VERSION = '1.6.30';
+const DASHBOARD_VERSION = '1.6.31';
 const weather = require('./weather').createWeather();
 const tools = require('./tools').createTools();
 

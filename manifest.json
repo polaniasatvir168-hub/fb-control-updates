@@ -1,46 +1,22 @@
 {
-  "version": "1.6.30",
-  "notes": "头像屏蔽加强：进主页先读资料性别，男性自动跳过、女性放行；没写性别时封面+照片墙多图投票识别。扩展需在每个窗口重载到 1.6.14",
+  "version": "1.6.31",
+  "notes": "搜索城市库去除台湾、福建城市（473→452），随机搜索不再抽到这些城市；扩展不变，不用重载",
   "files": [
     {
       "path": "server.js",
-      "sha256": "f623eede378c7a7facd875a76549b1ec6d224e61954242e5a68f947381eab46a"
+      "sha256": "afeb9230a594b3e1d4ca11c8daa0831a2a7139a1262b9bda5be1cd551177e570"
     },
     {
       "path": "tools.js",
-      "sha256": "97e19d77175fd466c3b5ef3d6a0b8ae096d6a65327a0a370437606038b1c967b"
-    },
-    {
-      "path": "dashboard/app.js",
-      "sha256": "216b768eebfc5a76c2c2e35f144ba58b029ef33fcacbe4a66c51e489f200a1c1"
+      "sha256": "ce71fc0cc461bb97c0ab8d25f3ad447e53451227393e5c415401900171275ebf"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "4f8f5db6247cf4bc6c32771a08c6cf6b4e86206ec10e118c7ec651cb2d333ae1"
+      "sha256": "79980c72d43ea5d5800d891fe8bb85d99106b69a512e5b673c0fdf1a2b2dcd0d"
     },
     {
-      "path": "dashboard/tools.js",
-      "sha256": "649ec7353fc7b1bca4d1291b81d53795f1bbc10b056b9b5bd5f85caafcb00b52"
-    },
-    {
-      "path": "extension/avatar-filter.js",
-      "sha256": "a416ad40c232b32dbc4cd9173b851c35cc3c083fc72b2e6ae0fef46b39879227"
-    },
-    {
-      "path": "extension/background.js",
-      "sha256": "8b7c632e07cd17f6d74e2903eb54a670cae848aaea42a1dd5edc36c768dca5f5"
-    },
-    {
-      "path": "extension/browse-controller.js",
-      "sha256": "6b8be19f8b8ba2c36d280b6cb77f412ac87922b73e518b6d1a00da4e78434880"
-    },
-    {
-      "path": "extension/manifest.json",
-      "sha256": "63f9f8bb3bff505c559118cc348b513cb04bb5d57a9024de7fda419644d50c58"
-    },
-    {
-      "path": "extension/page.js",
-      "sha256": "776bee3461f548268710a46e961827a07ebe0b4e33c9bee6d567a128f4c54928"
+      "path": "dashboard/cities.json",
+      "sha256": "e0edf9fc55ae0b5fd1c51dcd4905f7da8306a3e5946c79f3652da59173d02ef8"
     }
   ]
 }
