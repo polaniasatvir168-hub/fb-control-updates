@@ -89,10 +89,21 @@ async function recognise(dataUrl, threshold) {
     const whole = { x: 0, y: 0, width: bitmap.width, height: bitmap.height };
     const rects = [whole, ...avatarCropRects(bitmap.width, bitmap.height)];
     const passes = [];
+    // A weak first read must not end the chain (v1.6.32 second leak: the
+    // small-face avatar at 100px read female 69% on the original, while a
+    // centre crop read male 79%). Stop only on a blocking read or a clear
+    // female; no-face / weak reads keep trying crops within budget.
+    const settled = detections => {
+      if (detections.length !== 1) return false;
+      const [face] = detections;
+      if (face.gender === 'male' && face.genderProbability >= threshold &&
+          face.age >= 20) return true;
+      return face.gender === 'female' && face.genderProbability >= 0.92;
+    };
     for (const rect of rects) {
       if (passes.length && Date.now() - started > RECOGNISE_BUDGET_MS) break;
       passes.push(await detectOn(bitmap, rect));
-      if (passes[passes.length - 1].length > 0) break;
+      if (settled(passes[passes.length - 1])) break;
     }
     // Last resort (v1.6.32): still no face — one lower-threshold pass on the
     // original and one larger-input pass, budget permitting. A clear
@@ -100,11 +111,11 @@ async function recognise(dataUrl, threshold) {
     // the same avatar crop scores male 92% locally, so the fetched image
     // was smaller/worse than the displayed one; squeeze it harder before
     // passing. Duplicate boxes are merged in detectOn.
-    if (!passes.some(detections => detections.length > 0)) {
+    if (!passes.some(settled)) {
       if (Date.now() - started <= RECOGNISE_BUDGET_MS) {
         passes.push(await detectOn(bitmap, whole, 224, 0.25));
       }
-      if (!passes.some(detections => detections.length > 0) &&
+      if (!passes.some(settled) &&
           Date.now() - started <= RECOGNISE_BUDGET_MS) {
         passes.push(await detectOn(bitmap, whole, 320, 0.3));
       }

@@ -611,11 +611,18 @@ async function avatarCheckCandidates(binding, urls, profile = false, label = '�
   // URL the page offered can be a <=50px variant that no crop can recognise,
   // while the same photo at 320/720px is a clear adult male. A rejected
   // variant just fetch-fails and the next candidate runs.
+  // Interleave variants round-robin (v1.6.32): every candidate's best
+  // variant runs before any candidate's second variant, so one no-face
+  // image (e.g. a scenery cover) can never crowd the true avatar out of
+  // the tried list — the whole pool is tried before deciding.
+  const variantLists = (urls || [])
+    .filter(url => typeof url === 'string' && /^https?:\/\//.test(url))
+    .map(url => largerAvatarVariants(url));
   const expanded = [];
-  for (const url of urls || []) {
-    if (typeof url !== 'string' || !/^https?:\/\//.test(url)) continue;
-    for (const variant of largerAvatarVariants(url)) {
-      if (!expanded.includes(variant)) expanded.push(variant);
+  for (let round = 0; round < 3; round += 1) {
+    for (const variants of variantLists) {
+      const variant = variants[round];
+      if (variant && !expanded.includes(variant)) expanded.push(variant);
     }
   }
   const list = expanded.slice(0, 6);
@@ -629,8 +636,9 @@ async function avatarCheckCandidates(binding, urls, profile = false, label = '�
     'not-male': '女性', 'low-probability': '疑似男性未达线', 'under-age': '未成年' };
   let best = null;
   const seen = [];
+  let budgetCut = false;
   for (let index = 0; index < list.length; index += 1) {
-    if (index > 0 && deadlineAt && now() > deadlineAt) break;
+    if (index > 0 && deadlineAt && now() > deadlineAt) { budgetCut = true; break; }
     const result = await avatarCheck(binding, list[index], profile);
     result.source = list.length > 1 ? `${label}第${index + 1}候选` : label;
     result.tried = index + 1;
@@ -640,6 +648,9 @@ async function avatarCheckCandidates(binding, urls, profile = false, label = '�
     if (!best || (rank[result.reason] || 0) > (rank[best.reason] || 0)) best = result;
     best.tried = index + 1;
     best.summary = result.summary;
+  }
+  if (best && (budgetCut || expanded.length > list.length)) {
+    best.summary += `（共${expanded.length}张${budgetCut ? '，预算到未试完' : '，只试前6张'}）`;
   }
   return best;
 }
@@ -844,12 +855,14 @@ async function skipProfileAvatar(binding, page) {
   const extraPool = [...(page?.postPhotos || []), page?.cover, ...(page?.photos || [])]
     .filter(url => typeof url === 'string' && /^https?:\/\//.test(url) && !tried.has(url));
   const extras = [];
-  for (const url of extraPool) {
-    for (const variant of largerAvatarVariants(url)) {
-      if (!tried.has(variant) && !extras.includes(variant)) extras.push(variant);
+  const extraVariants = extraPool.map(url => largerAvatarVariants(url));
+  for (let round = 0; round < 3; round += 1) {
+    for (const variants of extraVariants) {
+      const variant = variants[round];
+      if (variant && !tried.has(variant) && !extras.includes(variant)) extras.push(variant);
     }
   }
-  const detail = `无性别字段·${avatar.summary || '主页头像0张'}·多图${Math.min(extras.length, 6)}张`;
+  const detail = `无性别字段·${avatar.summary || '主页头像0张'}·多图${Math.min(extras.length, 6)}/${extras.length}张`;
   if (!extras.length) {
     // Diagnostic must say every step ran dry (v1.6.32), not just 未检测到脸.
     state.avatarDiag = avatarDiagnostic({ reason: 'gate-pass',

@@ -612,7 +612,7 @@ export async function profilePage(action, input = {}) {
     for (const element of root.querySelectorAll('img, svg, [role="img"]')) {
       if (element.closest('[role="dialog"], [role="feed"], [role="article"], nav')) continue;
       const bounds = element.getBoundingClientRect();
-      if (bounds.width < 72 || bounds.height < 72 || !visible(element)) continue;
+      if (bounds.width < 40 || bounds.height < 40 || !visible(element)) continue; // small tiled windows shrink the avatar element
       if (bounds.width > bounds.height * 2.2) continue; // cover photo, not avatar
       if (heading) {
         if (bounds.top > heading.bottom + 180) continue; // photos grid / posts below header
@@ -704,7 +704,7 @@ export async function profilePage(action, input = {}) {
       const bounds = element.getBoundingClientRect();
       const urls = avatarUrlsFrom(element);
       if (!urls.length) continue;
-      if (!cover && bounds.width >= 400 && bounds.width > bounds.height * 2.2 &&
+      if (!cover && bounds.width >= 240 && bounds.width > bounds.height * 2.2 &&
           (!heading || bounds.bottom < heading.top + 40)) {
         cover = urls[0];
         continue;
@@ -712,7 +712,7 @@ export async function profilePage(action, input = {}) {
       const inPhotosCard = photosCard && photosCard.contains(element);
       const leftColumn = heading && bounds.left < heading.left + 520 &&
         bounds.top > heading.bottom + 60;
-      if ((inPhotosCard || leftColumn) && bounds.width >= 70 && bounds.height >= 70 &&
+      if ((inPhotosCard || leftColumn) && bounds.width >= 48 && bounds.height >= 48 &&
           bounds.width <= 480 && bounds.height <= 480 &&
           bounds.width < bounds.height * 2.2 && bounds.height < bounds.width * 2.2) {
         for (const url of urls) if (!photos.includes(url)) photos.push(url);
@@ -733,7 +733,7 @@ export async function profilePage(action, input = {}) {
       if (!changed.test(article.innerText || '')) continue;
       for (const element of article.querySelectorAll('img, svg, [role="img"]')) {
         const bounds = element.getBoundingClientRect();
-        if (bounds.width < 120 || bounds.height < 120) continue; // header thumb, not the post image
+        if (bounds.width < 80 || bounds.height < 80) continue; // header thumb, not the post image
         if (bounds.width > bounds.height * 2.2) continue;
         for (const url of avatarUrlsFrom(element)) {
           if (!urls.includes(url)) urls.push(url);

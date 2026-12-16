@@ -37,7 +37,12 @@ export function decideAvatarPasses(passes, threshold = AVATAR_MALE_PROBABILITY) 
     const decision = decideAvatar(detections, threshold);
     if (decision.blocked) return decision;
   }
-  const single = list.find(detections => detections.length === 1);
+  // Report the strongest male read across passes, not a weak female first
+  // read that a crop later contradicted (v1.6.32 small-face leak).
+  const singles = list.filter(detections => detections.length === 1);
+  const male = singles.filter(detections => detections[0].gender === 'male')
+    .sort((a, b) => b[0].genderProbability - a[0].genderProbability)[0];
+  const single = male || singles[0];
   return single ? decideAvatar(single, threshold) : { blocked: false, reason: 'no-face' };
 }
 

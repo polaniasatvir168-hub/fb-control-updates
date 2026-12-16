@@ -1,6 +1,6 @@
 {
   "version": "1.6.32",
-  "notes": "修复成年男性漏到人工审核：头像大图变体+头像帖多图+姓名核对失败仍屏蔽+进人工前复检；扩展更新到1.6.15，更新后每窗口重载扩展",
+  "notes": "修复成年男性漏到人工审核：头像大图变体+头像帖/封面/照片墙全池试完+姓名核对失败仍屏蔽+进人工前复检+小窗口头像不漏取；扩展更新到1.6.15，更新后每窗口重载扩展",
   "files": [
     {
       "path": "server.js",
@@ -20,15 +20,15 @@
     },
     {
       "path": "extension/avatar-filter.js",
-      "sha256": "d7c361a03ddde4f0bf3f6d7dbf837c2ec14942bd9a7d2defd79018cda1d72df3"
+      "sha256": "e0ce2a34e6ca5103959c8fdc914a6528de6d30e832793aa040bf31802418bfd0"
     },
     {
       "path": "extension/avatar.js",
-      "sha256": "9573235558eaad97740bec78fdf3e6a6c2f40e4110e8e14fb074f657bbf9e97e"
+      "sha256": "50b0e90e52829a201e09a6375e32241ae2e42db2c38ebebf4e51a96e25300cd8"
     },
     {
       "path": "extension/background.js",
-      "sha256": "c64cbcb4965108ad053b8169675af0ca097a91a55aea505f0e3d16251232741b"
+      "sha256": "8340add242e7d8c4a38ce21278c585b8117711e40b5f2e74a5fc7d36cc8f7883"
     },
     {
       "path": "extension/browse-controller.js",
@@ -40,7 +40,7 @@
     },
     {
       "path": "extension/page.js",
-      "sha256": "7d7dd253a54e720833ba72a9350cf68c6e1d994dd3c5ff52161c22af377f9ca9"
+      "sha256": "4bc3eb806a1cc9a479fe02818ecefb480688bded464533581d079e0d468d930d"
     }
   ]
 }
