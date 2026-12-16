@@ -1,46 +1,42 @@
 {
-  "version": "1.6.32",
-  "notes": "修复成年男性漏到人工审核：头像大图变体+头像帖/封面/照片墙全池试完+姓名核对失败仍屏蔽+进人工前复检+小窗口头像不漏取；扩展更新到1.6.15，更新后每窗口重载扩展",
+  "version": "1.6.34",
+  "notes": "修复更新时间筛选：超期主页自动跳过不进人工审核；含人员搜索判定修复",
   "files": [
     {
       "path": "server.js",
-      "sha256": "66903b65294b3cab08eb516f762c38bd38c4eadfa4145db0510e959b64bd923d"
+      "sha256": "56e0cf9f5120966b3afbc18dafc8536f6d4786406cb3b3a40d214ebb42c31647"
     },
     {
       "path": "tools.js",
-      "sha256": "c7460a148c7a8a83b9c14f62ee3ccebc81a0499870567b7b2ba1e64f708bd02c"
+      "sha256": "9864fdd9074f4c2df41cf8672251ad0cc003d4b0e82126bdf31ddecec554cd4f"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "397891d45005c1e18687a9b707f15f7a710ce30364d414f129b038f947720823"
+      "sha256": "3f9fcc362ba8853e6f03ec114fcfa00e18311028ef42c17b6ece111a6fb7ed77"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "a5674bc626efc517c60d45b9968e181c245101844afbab3a8f9bb4bbe65960b5"
-    },
-    {
-      "path": "extension/avatar-filter.js",
-      "sha256": "e0ce2a34e6ca5103959c8fdc914a6528de6d30e832793aa040bf31802418bfd0"
-    },
-    {
-      "path": "extension/avatar.js",
-      "sha256": "50b0e90e52829a201e09a6375e32241ae2e42db2c38ebebf4e51a96e25300cd8"
+      "sha256": "532dd2e716b48db517a2b0665f5d8c6093f5c85de9dca0ef71894af534addd94"
     },
     {
       "path": "extension/background.js",
-      "sha256": "8340add242e7d8c4a38ce21278c585b8117711e40b5f2e74a5fc7d36cc8f7883"
-    },
-    {
-      "path": "extension/browse-controller.js",
-      "sha256": "3f993ce646a14e6f4a0a30333343cc84b31acaa03ae93a2d448531f4ecf9f277"
-    },
-    {
-      "path": "extension/manifest.json",
-      "sha256": "0d4069637d5ee728a678deacecce94225ce1ab44d308f8085506074b661bd137"
+      "sha256": "7ca6ef3dce700de367db3dfab106e62fc1b66ef9c31859c29dc101f209fcd433"
     },
     {
       "path": "extension/page.js",
-      "sha256": "4bc3eb806a1cc9a479fe02818ecefb480688bded464533581d079e0d468d930d"
+      "sha256": "8016832d14959bb6270330752956242268fca7477b63b22b2605df01d85da0c7"
+    },
+    {
+      "path": "extension/profile-data.js",
+      "sha256": "c07b062b6e95ef547d7c4ba2d5c9e2e57e715a98a55850ec4d84bf0bfd176bc3"
+    },
+    {
+      "path": "extension/search-open.js",
+      "sha256": "901240df7b344e366ac684f1288fc562c9ae496215b9abee5bd444c5c6ba85c0"
+    },
+    {
+      "path": "extension/manifest.json",
+      "sha256": "7debd4567d0be3cc335180732f61b91d9671047213b01d6887b89851b2187f7f"
     }
   ]
 }

@@ -1,5 +1,40 @@
+// Landing probe (v1.6.33): raw signals from whatever page the search tab
+// actually landed on, classified in search-open.js. Self-contained for
+// chrome.scripting serialization; never throws on odd pages.
+export function searchProbe() {
+  const root = document.querySelector('[role="main"], main') || document.body;
+  const text = (root?.innerText || '').slice(0, 6000);
+  let searchBox = '';
+  for (const input of document.querySelectorAll('input[type="search"], input[aria-label], input[placeholder]')) {
+    const label = `${input.getAttribute('aria-label') || ''} ${input.getAttribute('placeholder') || ''}`;
+    if (input.type === 'search' || /搜索|search|suche/i.test(label)) { searchBox = input.value || ''; break; }
+  }
+  const ignored = /^(?:search|groups|pages|watch|marketplace|events|gaming|messages|photo|photos|reel|reels|stories|login|help|home\.php|settings|friends|notifications|checkpoint)$/i;
+  const seen = new Set();
+  for (const anchor of root.querySelectorAll('a[href]')) {
+    if (!anchor.querySelector('img, svg image, [role="img"]')) continue;
+    let url;
+    try { url = new URL(anchor.href, location.href); } catch { continue; }
+    if (!/(?:^|\.)facebook\.com$/i.test(url.hostname)) continue;
+    const path = url.pathname.split('/').filter(Boolean);
+    if (path.length === 1 && !ignored.test(path[0]) && /^[a-z0-9._-]+$/i.test(path[0]) && !/\.php$/i.test(path[0])) seen.add(path[0].toLowerCase());
+    else if (path[0] === 'profile.php' && /^\d+$/.test(url.searchParams.get('id') || '')) seen.add('id:' + url.searchParams.get('id'));
+    else if (path[0] === 'people' && path.length === 3 && /^\d+$/.test(path[2])) seen.add('id:' + path[2]);
+  }
+  return {
+    url: location.href,
+    title: document.title || '',
+    text,
+    searchBox,
+    candidates: seen.size,
+    busy: Boolean(root.querySelector('[role="progressbar"], [aria-busy="true"]')),
+    hasPassword: Boolean(document.querySelector('input[type="password"]')),
+    hasFilterUi: /筛选|篩選|filters?\b/i.test(text) || Boolean(document.querySelector('[role="complementary"]'))
+  };
+}
+
 export function searchPage(action, requestedUrl) {
-  if (!/^\/search\/people\/?$/.test(location.pathname)) return { invalidPage: true };
+  if (!/^\/search(?:\/(?:people|top))?\/?$/.test(location.pathname)) return { invalidPage: true };
 
   const root = document.querySelector('[role="main"], main') || document.body;
   const ignored = /^(?:search|groups|pages|watch|marketplace|events|gaming|messages|photo|photos|reel|reels|stories|login|help|home\.php|settings|friends|notifications)$/i;
@@ -121,7 +156,7 @@ export function searchPage(action, requestedUrl) {
   if (action === 'resultOnly') {
     if ([...items.keys()].some(url => names.has(url))) return 'found';
     if (root.querySelector('[role="progressbar"],[aria-busy="true"]')) return 'waiting';
-    return /找不到任何[结結]果|未找到.*结果|没有.*搜索结果|找不到.*結果|no results (found|for)|we didn.t find any results/i.test(root.innerText) ? 'empty' : 'waiting';
+    return /找不到任何[结結]果|未找到.*[结結]果|没有.*搜索[结結]果|沒有.*搜索[结結]果|找不到.*結果|无搜索结果|無搜索結果|no results(?: found| for)?|we didn'?t find any results|keine ergebnisse/i.test(root.innerText) ? 'empty' : 'waiting';
   }
   if (action === 'labels') {
     const kept = new Set();
@@ -798,22 +833,35 @@ export async function profilePage(action, input = {}) {
     const joined = /(?:开始使用\s*Facebook|開始使用\s*Facebook|加入\s*Facebook|Joined Facebook|Bei Facebook seit|Seit .+ auf Facebook)(?:\s|[:：]|$)/i;
     let missingUpdate = false;
     let dialogGender = '';
-    for (const dialog of dialogs) {
-      const lines = (dialog.innerText || '').split(/[\r\n]+/).map(clean).filter(Boolean);
+    // The details dialog can sit under an aria-hidden ancestor while fully
+    // rendered (v1.6.34): visible() excluded it, read found no dialog, and
+    // after retries the candidate went to manual review with its (often
+    // years-old) update date plainly on screen. Accept rendered dialogs
+    // regardless of aria-hidden; fall back to scanning the page text for
+    // the label when no dialog element matches at all.
+    const rendered = [...document.querySelectorAll('[role="dialog"], [aria-modal="true"]')]
+      .filter(element => { const b = element.getBoundingClientRect();
+        return b.width > 0 && b.height > 0 && getComputedStyle(element).visibility !== 'hidden'; });
+    const scopes = rendered.length ? rendered : [document.body];
+    for (const dialog of scopes) {
+      const lines = (dialog.innerText || '').replace(/[\u200b-\u200f\u2066-\u2069\ufeff]/g, ' ')
+        .split(/[\r\n]+/).map(clean).filter(Boolean);
       if (!dialogGender) {
         for (const line of lines) { dialogGender = genderFromText(line); if (dialogGender) break; }
       }
       for (let index = 0; index < lines.length; index += 1) {
         const match = lines[index].match(label);
         if (!match) continue;
-        const value = lines[index].slice(match.index + match[0].length).replace(/^[\s:：·–-]+/, '');
-        return { updated: value || lines[index + 1] || '', dialog: true, gender: dialogGender };
+        const value = lines[index].slice(match.index + match[0].length)
+          .replace(/^[^\p{L}\p{N}]+/u, '').trim();
+        const next = (lines[index + 1] || '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+        return { updated: value || next, dialog: true, gender: dialogGender };
       }
       const loading = dialog.matches('[aria-busy="true"]') ||
         [...dialog.querySelectorAll('[role="progressbar"], [aria-busy="true"]')].some(visible);
       if (!loading && lines.some(line => joined.test(line))) missingUpdate = true;
     }
-    return { dialog: Boolean(lastDialog), missingUpdate, gender: dialogGender };
+    return { dialog: rendered.length > 0, missingUpdate, gender: dialogGender };
   }
 
   if (action === 'openDetails') {

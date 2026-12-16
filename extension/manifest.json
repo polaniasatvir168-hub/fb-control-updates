@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FB 多窗口中控连接器",
-  "version": "1.6.15",
+  "version": "1.6.17",
   "description": "绑定本地中控的窗口编号，并在人工确认下处理 Facebook 人员搜索结果。",
   "minimum_chrome_version": "120",
   "permissions": ["tabs", "storage", "scripting", "alarms", "system.display", "webNavigation", "debugger", "offscreen"],

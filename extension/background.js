@@ -1,9 +1,10 @@
 import { driveNews } from './news.js';
 import { restoreScale } from './compact-scale.js';
-import { profilePage, searchPage } from './page.js';
+import { profilePage, searchPage, searchProbe } from './page.js';
+import { classifyLanding, isSearchUrl, landingLabel, rateLimitPauseMs, searchUrlVariants } from './search-open.js';
 import { blockedLocation } from './region-filter.js';
 import { tileBounds } from './window-layout.js';
-import { facebookUrl, parseUpdateDays, peopleSearch, profileKey } from './profile-data.js';
+import { decideUpdate, facebookUrl, parseUpdateDays, peopleSearch, profileKey } from './profile-data.js';
 import { capturePostingNavigation, drivePosting, restoreFrozenSearch } from './posting-controller.js';
 import { driveBrowse } from './browse-controller.js';
 import { currentWorkTab } from './work-tab.js';
@@ -130,12 +131,11 @@ function runtime(data) {
   return { data, online: false, pending: false, tail: Promise.resolve() };
 }
 
+// Relaxed since v1.6.33: Facebook rewrites search URLs (filters dropped
+// or re-encoded, __tn__ added, /search/top redirect); the old byte-equal
+// q+filters check reported 无法打开人员搜索 on healthy logged-in windows.
 function isSearch(value, task) {
-  const actual = facebookUrl(value);
-  const expected = facebookUrl(task.searchUrl);
-  return Boolean(actual && expected && /^\/search\/people\/?$/.test(actual.pathname) &&
-    actual.searchParams.get('q') === expected.searchParams.get('q') &&
-    actual.searchParams.get('filters') === expected.searchParams.get('filters'));
+  return isSearchUrl(value, task.searchUrl);
 }
 
 async function execute(binding, func, ...args) {
@@ -278,7 +278,8 @@ async function begin(binding, config) {
   data.state = emptyState();
   data.task = {
     phase: 'waitSearch', searchUrl, config, tabId: tab.id, seen: [], claims: [],
-    deadline: now() + 20000, nextAt: now() + 700
+    searchAttempt: 0, rateLimitHits: 0,
+    deadline: now() + 25000, nextAt: now() + 700
   };
   setState(binding, 'running', '正在打开 Facebook 人员搜索。');
   if (config.avatarBlock !== false) warmupAvatar(binding).catch(() => {});
@@ -367,7 +368,7 @@ async function command(binding, entry) {
       const tab = await chrome.tabs.create({ windowId: data.windowId, active: true, url: task.searchUrl });
       if (!task.counted && data.state.current) task.seen = task.seen.filter(url => url !== data.state.current.url && url !== task.retryUrl);
       Object.assign(task, { tabId: tab.id, phase: 'waitSearch', deadline: now()+30000, nextAt: now()+700,
-        actualUrl: null, searchRetries: 0, endSince: null });
+        actualUrl: null, searchRetries: 0, searchAttempt: 0, endSince: null });
       data.state.current = null;
       data.state.canRetry = false;
       setState(binding, 'running', '已重新打开原搜索，保留已检查记录。');
@@ -422,34 +423,103 @@ async function command(binding, entry) {
 }
 
 async function waitForSearch(binding) {
-  const task = binding.data.task;
+  const { data } = binding;
+  const task = data.task;
   const tab = await tabsFor(binding);
-  if (tab.status === 'complete' && isSearch(tab.url, task)) {
+  // Probe the actual landing page and classify it (v1.6.33) instead of
+  // demanding a byte-equal URL: results / empty / still-loading search
+  // pages proceed, login/checkpoint are named as such, a rate-limit page
+  // pauses this window and retries on its own, and anything unknown is
+  // retried with other URL shapes before it is reported — with the
+  // landing in the message, never a blanket "check your login".
+  let probe = null;
+  if (facebookUrl(tab.url)) probe = await execute(binding, searchProbe).catch(() => null);
+  const landing = classifyLanding(
+    probe ? { ...probe, url: tab.url } : { url: tab.url, title: tab.title || '' },
+    task.searchUrl);
+  task.lastLanding = landing.kind;
+  const where = `${landingLabel(landing.kind)}${landing.title ? `《${landing.title.slice(0, 40)}》` : ''}`;
+
+  if (['results', 'empty', 'search', 'loading'].includes(landing.kind)) {
     if (task.config.randomSearch) {
-      const result = await execute(binding, searchPage, 'resultOnly');
-      if (result !== 'found' && result !== 'empty') {
-        if (now() >= task.deadline) throw new Error('未能确认搜索结果，请检查页面后重新启动。');
-        task.nextAt = now() + 1000;
-        return;
+      if (landing.kind === 'search' || landing.kind === 'loading') {
+        if (now() < task.deadline) {
+          setState(binding, 'running', `正在等待 Facebook 人员搜索页加载（落点：${where}）。`);
+          task.nextAt = now() + 1200;
+          return;
+        }
+        // Search page opened but never produced results or an empty
+        // notice: for a surname+city combo that is an empty group, not
+        // an error — move on instead of stopping the window.
+        landing.kind = 'empty';
       }
-      const label = result === 'found' ? '有结果' : '无结果';
+      const label = landing.kind === 'results' ? '有结果' : '无结果';
       setState(binding, 'running', task.config.name + ' · ' + task.config.city + ' · ' + label);
-      binding.data.state.randomResult = { name: task.config.name, cityId: task.config.cityId, outcome: label };
-      if (result === 'empty') {
-        task.phase = 'nextGroup';
-        return;
-      }
+      data.state.randomResult = { name: task.config.name, cityId: task.config.cityId, outcome: label };
+      task.searchAttempt = 0;
+      if (landing.kind === 'empty') { task.phase = 'nextGroup'; return; }
     }
+    task.searchAttempt = 0;
     task.phase = 'scan';
     task.nextAt = now() + 450;
     return;
   }
-  if (isSearch(tab.pendingUrl || tab.url, task) && now() < task.deadline) {
-    setState(binding, 'running', '正在等待 Facebook 人员搜索页加载。');
-    task.nextAt = now() + 3000;
+
+  if (landing.kind === 'login' || landing.kind === 'checkpoint') {
+    throw new Error(`人员搜索落点：${where}。请在该窗口${landing.kind === 'login' ? '重新登录' : '完成验证'}后重新启动搜索。`);
+  }
+
+  if (landing.kind === 'rateLimit') {
+    task.rateLimitHits = (task.rateLimitHits || 0) + 1;
+    const pause = rateLimitPauseMs(task.rateLimitHits);
+    task.phase = 'searchPause';
+    task.deadline = now() + pause;
+    task.nextAt = now() + 1000;
+    setState(binding, 'running',
+      `疑似 Facebook 搜索限流（落点：${where}），本窗口暂停 ${Math.round(pause / 60000)} 分钟后自动重试。`);
     return;
   }
-  if (now() >= task.deadline) throw new Error('无法打开人员搜索。请检查 Facebook 登录状态、网络和搜索链接。');
+
+  if (now() < task.deadline) {
+    setState(binding, 'running', `正在等待 Facebook 人员搜索页加载（落点：${where}）。`);
+    task.nextAt = now() + (tab.status === 'loading' ? 2000 : 1200);
+    return;
+  }
+
+  // Deadline passed on an unknown landing: reload once, then try the
+  // no-filter and /search/top shapes with backoff before giving up.
+  const fallbacks = [{ url: task.searchUrl, label: '重新加载原搜索' }, ...searchUrlVariants(task.searchUrl)];
+  const attempt = (task.searchAttempt || 0) + 1;
+  if (attempt <= fallbacks.length) {
+    task.searchAttempt = attempt;
+    const next = fallbacks[attempt - 1];
+    task.deadline = now() + 25000;
+    task.nextAt = now() + [2000, 5000, 10000][Math.min(attempt - 1, 2)];
+    setState(binding, 'running',
+      `人员搜索未打开（落点：${where}），第 ${attempt} 次自动重试：${next.label}。`);
+    await chrome.tabs.update(task.tabId, { url: next.url });
+    return;
+  }
+  throw new Error(`无法打开人员搜索（落点：${where}${landing.pathname ? ' ' + landing.pathname : ''}），已自动重试 ${fallbacks.length} 次。可点「恢复搜索」，或截图该窗口页面发来核对。`);
+}
+
+// Rate-limit pause (v1.6.33): hold this window's search, then reopen the
+// original search URL on its own. Other windows are unaffected.
+async function searchPause(binding) {
+  const { data } = binding;
+  const task = data.task;
+  if (now() < task.deadline) {
+    data.state.message =
+      `疑似 Facebook 搜索限流，暂停中，约 ${Math.max(1, Math.ceil((task.deadline - now()) / 60000))} 分钟后自动重试。`;
+    task.nextAt = now() + 15000;
+    return;
+  }
+  task.phase = 'waitSearch';
+  task.searchAttempt = 0;
+  task.deadline = now() + 25000;
+  task.nextAt = now() + 700;
+  setState(binding, 'running', '限流暂停结束，正在重新打开人员搜索。');
+  await chrome.tabs.update(task.tabId, { url: task.searchUrl });
 }
 
 async function nextGroup(binding) {
@@ -463,7 +533,8 @@ async function nextGroup(binding) {
   const config = { ...task.config, ...choice, url: '' };
   const searchUrl = peopleSearch(config);
   data.task = { config, searchUrl, tabId: task.tabId, phase: 'waitSearch', claims: [], seen: [],
-    regionSkipped: state.regionSkipped, deadline: now() + 20000, nextAt: now() + 700 };
+    regionSkipped: state.regionSkipped, searchAttempt: 0, rateLimitHits: task.rateLimitHits || 0,
+    deadline: now() + 25000, nextAt: now() + 700 };
   delete state.randomResult;
   state.current = null;
   await save(binding);
@@ -665,7 +736,7 @@ async function scan(binding) {
   const tab = await tabsFor(binding);
   if (!isSearch(tab.url, task)) throw new Error('任务标签页已离开原搜索结果。');
   const result = await execute(binding, searchPage, 'list');
-  if (!result || result.invalidPage) return;
+  if (!result || result.invalidPage) { task.nextAt = now() + 1500; return; }
   task.searchRetries = 0;
   const resume = task.searchScroll;
   if (resume && resume.nested === result.nested && result.position >= resume.position - 8) {
@@ -720,6 +791,8 @@ async function scan(binding) {
     task.addAttempted = false;
     task.manualBarShown = false;
     task.detailsRetries = 0;
+    task.detailsGraceUsed = false;
+    task.updateRechecked = false;
     task.genderChecked = false;
     task.profileRechecked = false;
     task.unverifiedGateChecked = false;
@@ -887,6 +960,42 @@ async function skipProfileAvatar(binding, page) {
   return false;
 }
 
+// Update-date gate (v1.6.34): the date decision used to run only when the
+// details dialog read succeeded in time. Every other path — dialog slow
+// to load, date format unrecognised, profile verification failed, dialog
+// entry not found — went to manual review, so profiles updated years ago
+// kept appearing despite a 180-day limit. Now every path that can reach
+// manual review re-reads the dialog through decideUpdate first: out of
+// range auto-skips, in range is a hit, unknown is stated on the card.
+function updateDiagnostic(binding, updated, days) {
+  const { task, state } = binding.data;
+  const max = task.config.maxDays;
+  state.updateDiag = updated
+    ? `更新时间「${updated}」${Number.isFinite(days) ? `≈${Math.round(days)}天` : '无法识别'} / 设定≤${max}天` +
+      (Number.isFinite(days) ? (days <= max ? '，达标' : '，超期已跳过') : '，未判定')
+    : `更新时间未读到 / 设定≤${max}天，未判定`;
+  return state.updateDiag;
+}
+
+async function skipIfOutdated(binding) {
+  const { task, state } = binding.data;
+  if (!state.current || !task.config) return false;
+  const result = await execute(binding, profilePage, 'read', currentOptions(binding)).catch(() => null);
+  if (!result?.updated) { updateDiagnostic(binding, '', null); return false; }
+  const { days, outcome } = decideUpdate(result.updated, task.config.maxDays);
+  state.current.updated = result.updated;
+  if (Number.isFinite(days)) state.current.days = days;
+  updateDiagnostic(binding, result.updated, days);
+  if (outcome !== 'return') return false;
+  await release(binding);
+  if (!task.counted) { state.checked += 1; task.counted = true; }
+  task.phase = 'return';
+  task.nextAt = 0;
+  setState(binding, 'running',
+    `更新时间超期已跳过：${result.updated}（约${Math.round(days)}天，设定≤${task.config.maxDays}天）· ${state.current.name || '当前用户'}`);
+  return true;
+}
+
 async function identifyProfile(binding) {
   const { data } = binding;
   const { task, state } = data;
@@ -913,7 +1022,7 @@ async function identifyProfile(binding) {
       task.unverifiedGateChecked = true;
       if (await skipProfileAvatar(binding, page)) return;
     }
-    if (now() >= task.deadline) onHold(binding, '未能核对已打开的个人主页。请人工查看或跳过。');
+    if (now() >= task.deadline && !await skipIfOutdated(binding)) onHold(binding, '未能核对已打开的个人主页。请人工查看或跳过。');
     return;
   }
   if (await skipProfileLocation(binding, page)) return;
@@ -942,7 +1051,8 @@ async function identifyProfile(binding) {
   state.current.name = page.name || state.current.name || 'Facebook 用户';
   const details = await execute(binding, profilePage, 'openDetails', currentOptions(binding));
   if (!details?.opened) {
-    if (now() >= task.deadline && !await skipProfileLocation(binding, page, true)) {
+    if (now() >= task.deadline && !await skipProfileLocation(binding, page, true) &&
+        !await skipIfOutdated(binding)) {
       onHold(binding, '未找到资料弹窗入口。请人工查看或跳过。');
     }
     return;
@@ -963,7 +1073,9 @@ async function readDetails(binding) {
     data.task.genderChecked = true;
     if (await skipByGenderField(binding, result.gender, null)) return;
   }
-  const days = result?.updated ? parseUpdateDays(result.updated) : NaN;
+  const decided = decideUpdate(result?.updated, data.task.config.maxDays);
+  const days = decided.days ?? NaN;
+  if (result?.updated) updateDiagnostic(binding, result.updated, decided.days);
   const timeout = now() >= data.task.deadline;
   if (!result?.updated && (result?.missingUpdate || (timeout && result?.dialog))) {
     data.task.finishOutcome = 'missingUpdate';
@@ -981,8 +1093,17 @@ async function readDetails(binding) {
   if (result?.updated) data.state.current.updated = result.updated;
   if (Number.isFinite(days)) {
     data.state.current.days = days;
-    data.task.finishOutcome = days <= data.task.config.maxDays ? 'hit' : 'return';
+    data.task.finishOutcome = decided.outcome;
     data.task.phase = 'finish';
+    return;
+  }
+  if (timeout && result?.dialog && !result?.updated && !(data.task.detailsGraceUsed)) {
+    // Dialog open but its text still loading past modalWait: one grace
+    // extension instead of handing an unread (often years-old) profile
+    // to manual review.
+    data.task.detailsGraceUsed = true;
+    data.task.deadline = now() + 15000;
+    setState(binding, 'running', '资料弹窗已打开，等待更新时间加载…');
     return;
   }
   if (timeout && !result?.dialog && !result?.updated && (data.task.detailsRetries || 0) < 2) {
@@ -996,10 +1117,13 @@ async function readDetails(binding) {
     return;
   }
   if (timeout) {
-
-    const message = result?.updated ? '弹窗显示的更新时间格式无法识别。请人工查看或跳过。'
-      : result?.dialog ? '资料弹窗未显示主页更新时间。加入 Facebook 的日期不参与筛选，请人工查看或跳过。'
-      : '未检测到资料弹窗（已重试打开）。请人工查看或跳过，页面右上角可点跳过。';
+    // Final re-read before manual review: the dialog may have finished
+    // loading after the deadline; an out-of-range date auto-skips here.
+    if (await skipIfOutdated(binding)) return;
+    const diag = updateDiagnostic(binding, result?.updated || '', decided.days);
+    const message = result?.updated ? `弹窗更新时间无法识别（${diag}）。请人工查看或跳过。`
+      : result?.dialog ? `资料弹窗未显示主页更新时间（${diag}）。加入 Facebook 的日期不参与筛选，请人工查看或跳过。`
+      : `未检测到资料弹窗（已重试打开，${diag}）。请人工查看或跳过，页面右上角可点跳过。`;
     data.state.readFailed = (data.state.readFailed || 0) + 1;
     onHold(binding, message);
   }
@@ -1015,6 +1139,10 @@ async function finishCheck(binding) {
   // re-identify and re-run the whole gate once; a block auto-skips instead
   // of entering manual review. Runs before the claim is completed so the
   // history outcome stays truthful.
+  if (task.finishOutcome === 'hit' && await skipIfOutdated(binding)) {
+    if (!task.counted) { state.checked += 1; task.counted = true; }
+    return;
+  }
   if (task.finishOutcome === 'hit' && !task.profileRechecked &&
       task.config.avatarBlock !== false) {
     task.profileRechecked = true;
@@ -1055,7 +1183,7 @@ async function returnToSearch(binding) {
   const { data } = binding;
   const { task } = data;
   const tab = await tabsFor(binding);
-  if (tab.status !== 'complete' || !isSearch(tab.url, task) || tab.pendingUrl) {
+  if (!isSearch(tab.url, task) || tab.pendingUrl) {
     task.phase = 'returnWait';
     task.deadline = now() + 12000;
     if (!tab.pendingUrl && tab.status !== 'loading' && !isSearch(tab.url, task)) {
@@ -1072,14 +1200,15 @@ async function returnToSearch(binding) {
 async function waitAfterReturn(binding) {
   const { task, state } = binding.data;
   const tab = await tabsFor(binding);
-  if (isSearch(tab.url, task) && tab.status === 'complete' && !tab.pendingUrl) {
+  if (isSearch(tab.url, task) && !tab.pendingUrl) {
     await returnToSearch(binding);
   } else if ((tab.status === 'loading' || tab.pendingUrl) && now() < task.deadline) {
     state.message = '正在等待 Facebook 返回并加载原搜索结果。';
     task.nextAt = now() + 1500;
   } else if (now() >= task.deadline) {
     task.phase = 'waitSearch';
-    task.deadline = now() + 20000;
+    task.searchAttempt = 0;
+    task.deadline = now() + 25000;
     state.current = null;
     await chrome.tabs.update(tab.id, { url: task.searchUrl });
   }
@@ -1124,6 +1253,14 @@ async function watchManualRequest(binding) {
   const options = currentOptions(binding);
   if (!task.actualUrl) return;
   try {
+    if (!task.updateRechecked) {
+      task.updateRechecked = true;
+      if (await skipIfOutdated(binding)) {
+        state.hits = Math.max(0, state.hits - 1);
+        await execute(binding, profilePage, 'clearBar').catch(() => {});
+        return;
+      }
+    }
     if (!task.manualBarShown) {
       task.manualBarShown = await execute(binding, profilePage, 'showBar', options) === true;
       if (!task.manualBarShown) return;
@@ -1198,6 +1335,7 @@ async function finishCooldown(binding) {
 const stages = {
   nextGroup,
   waitSearch: waitForSearch,
+  searchPause,
   scan,
   profile: identifyProfile,
   readDetails,
@@ -1218,7 +1356,8 @@ async function recoverSearch(binding, error) {
   const { task, state, windowId } = binding.data;
   const missing = /No tab with id/i.test(error.message);
   const timeout = task.phase === 'waitSearch' &&
-    /无法打开人员搜索|未能确认搜索结果/.test(error.message);
+    /无法打开人员搜索|未能确认搜索结果/.test(error.message) &&
+    !/人员搜索落点/.test(error.message);
   if ((!missing && !timeout) || (task.searchRetries || 0) >= 2) return false;
   const profile = ['profile', 'readDetails'].includes(task.phase);
   if (!profile && !['waitSearch', 'scan', 'return', 'returnWait'].includes(task.phase)) return false;
@@ -1233,6 +1372,7 @@ async function recoverSearch(binding, error) {
   }
   task.phase = profile ? 'profile' : 'waitSearch';
   task.deadline = now() + 30000;
+  task.searchAttempt = 0;
   task.nextAt = now() + 1000;
   setState(binding, 'running', missing ? '搜索标签页已重建，正在恢复当前任务。' : '搜索页加载超时，正在重新打开原搜索。');
   return true;
