@@ -567,6 +567,78 @@ export async function profilePage(action, input = {}) {
     return profileAvatars()[0] || '';
   }
 
+  // Profile gender field (v1.6.30): the 个人详情/Intro card often states
+  // 男性/女性 (Male/Female, Männlich/Weiblich) outright — far more reliable
+  // than guessing from the avatar. Only a standalone row inside the details
+  // card counts; post text, comments and friend lists are never read.
+  function genderFromText(text) {
+    const value = clean(text).normalize('NFKC')
+      .replace(/^(?:性别|性別|Gender|Sex|Geschlecht)\s*[:：]\s*/i, '');
+    if (/^(?:男性|男|Male|Man|Männlich|Mann)$/i.test(value)) return 'male';
+    if (/^(?:女性|女|Female|Woman|Weiblich|Frau)$/i.test(value)) return 'female';
+    return '';
+  }
+  function profileGender() {
+    const detailsLabel = /^(?:个人详情|個人詳情|个人详细信息|個人詳細資料|Intro|Details|Steckbrief)$/i;
+    const title = [...root.querySelectorAll('h2, h3, [role="heading"], strong, b, span, div, p')]
+      .find(element => detailsLabel.test(clean(element.innerText)) && visible(element) &&
+        !element.closest('[role="dialog"], [role="feed"], [role="article"], nav'));
+    for (let card = title?.parentElement, level = 0; card && card !== root && level < 8;
+        card = card.parentElement, level += 1) {
+      if (!visible(card) || card.querySelector('[role="feed"], [role="article"]')) break;
+      const rows = [...card.querySelectorAll('li, [role="listitem"], div, p, span')];
+      if (rows.length > 120) break;
+      for (const row of rows) {
+        if (!visible(row) || row.closest('[role="dialog"], [role="feed"], [role="article"], nav')) continue;
+        const lines = (row.innerText || '').split(/[\r\n]+/).map(clean).filter(Boolean);
+        if (lines.length !== 1) continue;
+        const gender = genderFromText(lines[0]);
+        if (gender) return gender;
+      }
+    }
+    return '';
+  }
+
+  // Cover photo + photos-grid images (v1.6.30 multi-image check): used only
+  // when the avatar and gender field are inconclusive. Post/feed images and
+  // the header avatar itself are excluded by the caller via URL dedupe.
+  function profileExtraPhotos() {
+    const heading = nameElement?.getBoundingClientRect();
+    let cover = '';
+    const photos = [];
+    const photosLabel = /^(?:照片|相片|Photos|Fotos)$/i;
+    const photosTitle = [...root.querySelectorAll('h2, h3, [role="heading"], strong, span, div')]
+      .find(element => photosLabel.test(clean(element.innerText)) && visible(element) &&
+        !element.closest('[role="dialog"], [role="feed"], [role="article"], nav'));
+    let photosCard = null;
+    for (let card = photosTitle?.parentElement, level = 0; card && card !== root && level < 6;
+        card = card.parentElement, level += 1) {
+      if (card.querySelectorAll('img, svg, [role="img"]').length >= 2) { photosCard = card; break; }
+    }
+    for (const element of root.querySelectorAll('img, svg, [role="img"]')) {
+      if (element.closest('[role="dialog"], [role="feed"], [role="article"], nav')) continue;
+      if (!visible(element)) continue;
+      const bounds = element.getBoundingClientRect();
+      const urls = avatarUrlsFrom(element);
+      if (!urls.length) continue;
+      if (!cover && bounds.width >= 400 && bounds.width > bounds.height * 2.2 &&
+          (!heading || bounds.bottom < heading.top + 40)) {
+        cover = urls[0];
+        continue;
+      }
+      const inPhotosCard = photosCard && photosCard.contains(element);
+      const leftColumn = heading && bounds.left < heading.left + 520 &&
+        bounds.top > heading.bottom + 60;
+      if ((inPhotosCard || leftColumn) && bounds.width >= 70 && bounds.height >= 70 &&
+          bounds.width <= 480 && bounds.height <= 480 &&
+          bounds.width < bounds.height * 2.2 && bounds.height < bounds.width * 2.2) {
+        for (const url of urls) if (!photos.includes(url)) photos.push(url);
+      }
+      if (photos.length >= 4 && cover) break;
+    }
+    return { cover, photos: photos.slice(0, 4) };
+  }
+
   if (action === 'identify') {
     // The header/avatar may still be rendering; retry briefly before giving up.
     let avatars = profileAvatars();
@@ -574,7 +646,8 @@ export async function profilePage(action, input = {}) {
       await new Promise(resolve => setTimeout(resolve, 500));
       avatars = profileAvatars();
     }
-    return { name, canonical: document.querySelector('link[rel="canonical"]')?.href || '', url: location.href, avatar: avatars[0] || '', avatars, ...profileLocations() };
+    const extra = profileExtraPhotos();
+    return { name, canonical: document.querySelector('link[rel="canonical"]')?.href || '', url: location.href, avatar: avatars[0] || '', avatars, gender: profileGender(), cover: extra.cover, photos: extra.photos, ...profileLocations() };
   }
 
   if (action === 'clearBar') {
@@ -608,19 +681,23 @@ export async function profilePage(action, input = {}) {
     const label = /(?:个人主页更新时间|个人主页更新于|個人主頁更新於|個人檔案更新(?:於|時間)|Profile (?:was )?updated(?: on)?|Profil aktualisiert(?: am| vor)?)/i;
     const joined = /(?:开始使用\s*Facebook|開始使用\s*Facebook|加入\s*Facebook|Joined Facebook|Bei Facebook seit|Seit .+ auf Facebook)(?:\s|[:：]|$)/i;
     let missingUpdate = false;
+    let dialogGender = '';
     for (const dialog of dialogs) {
       const lines = (dialog.innerText || '').split(/[\r\n]+/).map(clean).filter(Boolean);
+      if (!dialogGender) {
+        for (const line of lines) { dialogGender = genderFromText(line); if (dialogGender) break; }
+      }
       for (let index = 0; index < lines.length; index += 1) {
         const match = lines[index].match(label);
         if (!match) continue;
         const value = lines[index].slice(match.index + match[0].length).replace(/^[\s:：·–-]+/, '');
-        return { updated: value || lines[index + 1] || '', dialog: true };
+        return { updated: value || lines[index + 1] || '', dialog: true, gender: dialogGender };
       }
       const loading = dialog.matches('[aria-busy="true"]') ||
         [...dialog.querySelectorAll('[role="progressbar"], [aria-busy="true"]')].some(visible);
       if (!loading && lines.some(line => joined.test(line))) missingUpdate = true;
     }
-    return { dialog: Boolean(lastDialog), missingUpdate };
+    return { dialog: Boolean(lastDialog), missingUpdate, gender: dialogGender };
   }
 
   if (action === 'openDetails') {
@@ -666,7 +743,7 @@ export async function profilePage(action, input = {}) {
       currentCountdown.deadline === countdown.deadline && currentCountdown.remaining === countdown.remaining) return true;
     const watch = globalThis.fbControlManualReview;
     if (input.watchManualAdd && watch?.key === input.key && watch.host.isConnected && !watch.controller.signal.aborted) return true;
-    // Watchdog re-injection (v1.6.29): if the same bar is already on the
+    // Watchdog re-injection (v1.6.30): if the same bar is already on the
     // page, keep it instead of rebuilding (no flicker, no lost feedback).
     const signature = [input.key, input.canAdd ? 1 : 0, input.watchManualAdd ? 1 : 0].join('|');
     const existingBar = document.querySelector('#fb-control-review-bar');

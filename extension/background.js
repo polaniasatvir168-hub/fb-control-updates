@@ -7,7 +7,7 @@ import { facebookUrl, parseUpdateDays, peopleSearch, profileKey } from './profil
 import { capturePostingNavigation, drivePosting, restoreFrozenSearch } from './posting-controller.js';
 import { driveBrowse } from './browse-controller.js';
 import { currentWorkTab } from './work-tab.js';
-import { avatarCacheable, avatarDiagnostic } from './avatar-filter.js';
+import { avatarCacheable, avatarDiagnostic, decideMultiImage } from './avatar-filter.js';
 
 const base = 'http://127.0.0.1:8765';
 const prefix = 'fb-control-window:';
@@ -659,6 +659,7 @@ async function scan(binding) {
       const avatar = await avatarCheckCandidates(binding,
         candidate.avatars?.length ? candidate.avatars : [candidate.avatar], false, '搜索头像');
       state.avatarDiag = avatarDiagnostic(avatar);
+      task.searchAvatar = avatar;
       if (avatar.blocked) {
         task.seen.push(candidate.url);
         delete busy[candidate.url];
@@ -686,6 +687,7 @@ async function scan(binding) {
     task.addAttempted = false;
     task.manualBarShown = false;
     task.detailsRetries = 0;
+    task.genderChecked = false;
     task.retriedOpen = false;
     task.nextRegionReviewAt = 0;
     task.reviewKey = crypto.randomUUID();
@@ -753,25 +755,82 @@ async function skipProfileLocation(binding, locations, allowHometown = false) {
 // picture catches adult males the small search thumbnail missed (full-body
 // avatars). Blocked = auto-skip exactly like the region skip: release the
 // claim, count it, return to search. Any failure passes to manual review.
-async function skipProfileAvatar(binding, page) {
+const PROFILE_CHECK_BUDGET_MS = 15000;
+async function blockByProfileCheck(binding, page, diag, statusText) {
   const { task, state } = binding.data;
-  if (task.config.avatarBlock === false) return false;
-  // Candidate chain (v1.6.29): ranked profile-header images first, then the
-  // saved search thumbnail (rechecked at the lower profile threshold).
-  // Every candidate is tried — a no-face verdict on a wrong first image no
-  // longer ends the check.
-  const urls = [...(page?.avatars?.length ? page.avatars : [page?.avatar]),
-    state.current.avatar, ...(state.current.avatars || [])];
-  const avatar = await avatarCheckCandidates(binding, urls, true, '主页头像');
-  state.avatarDiag = avatarDiagnostic(avatar);
-  if (!avatar.blocked) return false;
+  state.avatarDiag = diag;
   await release(binding);
   task.avatarSkipped = (task.avatarSkipped || 0) + 1;
   state.avatarSkipped = task.avatarSkipped;
   task.phase = 'return';
   task.nextAt = 0;
-  setState(binding, 'running', `头像屏蔽：成年男性（主页）· ${page?.name || state.current.name || '当前用户'}`);
+  setState(binding, 'running', statusText);
   return true;
+}
+
+// Gender field from the details card/dialog (v1.6.30). The field has no
+// age; the searched population is adults, so 男性 blocks outright. When the
+// search avatar read clearly female, the field still wins and the
+// diagnostic says so. Returns true when the candidate was auto-skipped.
+async function skipByGenderField(binding, gender, page) {
+  const { task, state } = binding.data;
+  if (task.config.avatarBlock === false || !gender) return false;
+  if (gender === 'female') {
+    state.avatarDiag = avatarDiagnostic({ reason: 'gender-female' });
+    return false;
+  }
+  const searchFace = task.searchAvatar?.face;
+  const note = searchFace?.gender === 'female' && searchFace.genderProbability >= 0.85
+    ? `头像识别女性 ${Math.round(searchFace.genderProbability * 100)}%，以资料性别为准` : '';
+  return blockByProfileCheck(binding, page,
+    avatarDiagnostic({ reason: 'gender-male', note }),
+    `头像屏蔽：资料性别男性 · ${page?.name || state.current.name || '当前用户'}`);
+}
+
+// Profile gate before manual review (v1.6.20 avatar, v1.6.30 gender field
+// + multi-image): 1) stated gender decides at once (female passes without
+// any image work); 2) ranked avatar candidates + search thumbnail;
+// 3) cover + photos grid vote. Whole gate budget 15s; timeout passes with
+// a diagnostic. Blocked = auto-skip exactly like the region skip.
+async function skipProfileAvatar(binding, page) {
+  const { task, state } = binding.data;
+  if (task.config.avatarBlock === false) return false;
+  if (page?.gender) {
+    task.genderChecked = true;
+    if (await skipByGenderField(binding, page.gender, page)) return true;
+    return false; // stated female: pass, no image checks needed
+  }
+  const startedAt = now();
+  const urls = [...(page?.avatars?.length ? page.avatars : [page?.avatar]),
+    state.current.avatar, ...(state.current.avatars || [])];
+  const avatar = await avatarCheckCandidates(binding, urls, true, '主页头像');
+  state.avatarDiag = avatarDiagnostic(avatar);
+  if (avatar.blocked) {
+    return blockByProfileCheck(binding, page, state.avatarDiag,
+      `头像屏蔽：成年男性（主页）· ${page?.name || state.current.name || '当前用户'}`);
+  }
+  // Multi-image: cover + up to 4 photos-grid images, skipping URLs already
+  // tried as avatar candidates.
+  const tried = new Set(urls.filter(Boolean));
+  const extras = [page?.cover, ...(page?.photos || [])]
+    .filter(url => typeof url === 'string' && /^https?:\/\//.test(url) && !tried.has(url))
+    .slice(0, 5);
+  if (!extras.length) return false;
+  const results = [];
+  for (const url of extras) {
+    if (now() - startedAt > PROFILE_CHECK_BUDGET_MS) {
+      state.avatarDiag = avatarDiagnostic({ reason: 'multi-timeout' });
+      return false;
+    }
+    results.push(await avatarCheck(binding, url, true));
+    const verdict = decideMultiImage(results);
+    if (verdict.blocked) {
+      return blockByProfileCheck(binding, page, avatarDiagnostic(verdict),
+        `头像屏蔽：成年男性（多图）· ${page?.name || state.current.name || '当前用户'}`);
+    }
+  }
+  state.avatarDiag = avatarDiagnostic(decideMultiImage(results));
+  return false;
 }
 
 async function identifyProfile(binding) {
@@ -837,6 +896,10 @@ async function readDetails(binding) {
   if (result?.changed) {
     onHold(binding, '当前窗口已离开待检查的资料页。');
     return;
+  }
+  if (result?.gender && !data.task.genderChecked) {
+    data.task.genderChecked = true;
+    if (await skipByGenderField(binding, result.gender, null)) return;
   }
   const days = result?.updated ? parseUpdateDays(result.updated) : NaN;
   const timeout = now() >= data.task.deadline;
@@ -1257,7 +1320,7 @@ async function refresh(binding) {
     if (binding.browseOnly && !data.post) {
       data.browseSince ||= now();
       try { await driveBrowse(binding, save); }
-      catch (error) { data.state.message = '仅浏览 v1.6.13 · ' + error.message; }
+      catch (error) { data.state.message = '仅浏览 v1.6.14 · ' + error.message; }
       await save(binding);
       return;
     }

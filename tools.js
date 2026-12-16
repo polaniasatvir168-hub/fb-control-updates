@@ -1,6 +1,6 @@
 'use strict';
 
-// MY small tools (v1.6.29): market/news/sun-air data proxied + cached by the
+// MY small tools (v1.6.30): market/news/sun-air data proxied + cached by the
 // console server (free, no-key sources; failures keep the last good cache or
 // return null, never invented numbers), plus local lunar calendar / huangli /
 // holiday countdown computed with the built-in Chinese calendar.
@@ -19,12 +19,12 @@ const CRYPTO_IDS = ['bitcoin', 'ethereum', 'binancecoin', 'solana', 'ripple',
 const TTL = { fx: 30 * 60e3, crypto: 5 * 60e3, metals: 30 * 60e3, fuel: 30 * 60e3, news: 30 * 60e3, sunAir: 30 * 60e3 };
 
 async function fetchJson(fetchFn, url) {
-  const res = await fetchFn(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'FB-Control/1.6.29' } });
+  const res = await fetchFn(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'FB-Control/1.6.30' } });
   if (!res.ok) throw new Error('http ' + res.status);
   return res.json();
 }
 async function fetchText(fetchFn, url) {
-  const res = await fetchFn(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'FB-Control/1.6.29' } });
+  const res = await fetchFn(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'FB-Control/1.6.30' } });
   if (!res.ok) throw new Error('http ' + res.status);
   return res.text();
 }

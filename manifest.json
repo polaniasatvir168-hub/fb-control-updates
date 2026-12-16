@@ -1,50 +1,46 @@
 {
-  "version": "1.6.29",
-  "notes": "修复头像屏蔽漏检：主页头像多候选依次识别、姓名带昵称不再卡住、资料弹窗自动重试、人工审核跳过浮层自动重现。扩展需在每个窗口重载到 1.6.13",
+  "version": "1.6.30",
+  "notes": "头像屏蔽加强：进主页先读资料性别，男性自动跳过、女性放行；没写性别时封面+照片墙多图投票识别。扩展需在每个窗口重载到 1.6.14",
   "files": [
     {
       "path": "server.js",
-      "sha256": "4ec8335d673653c9bd969f1f4dc220957e8569d1941dc594083f7c850bd5a478"
+      "sha256": "f623eede378c7a7facd875a76549b1ec6d224e61954242e5a68f947381eab46a"
     },
     {
       "path": "tools.js",
-      "sha256": "8aeb8cf8a8682df2c90014649158a6776c19aa800ef06af850374a2c83adec20"
+      "sha256": "97e19d77175fd466c3b5ef3d6a0b8ae096d6a65327a0a370437606038b1c967b"
     },
     {
       "path": "dashboard/app.js",
-      "sha256": "4d3d6743cc304906c5e7903392be096314eea771cc2c9ec43411be78ff094e05"
+      "sha256": "216b768eebfc5a76c2c2e35f144ba58b029ef33fcacbe4a66c51e489f200a1c1"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "86e282d772dee6498a7c2f8ba4531f249f559b74a03630b8d9fa70f5c0d62341"
+      "sha256": "4f8f5db6247cf4bc6c32771a08c6cf6b4e86206ec10e118c7ec651cb2d333ae1"
     },
     {
       "path": "dashboard/tools.js",
-      "sha256": "9bbf6656b31509b189b779b6c41e531e8c373474f0af7779483d7fed25a00c45"
-    },
-    {
-      "path": "extension/avatar.js",
-      "sha256": "08e2a96100f1e7f4fd448c12f4df6434611dc9e8a9c07c0bbf62e0745ac612ce"
+      "sha256": "649ec7353fc7b1bca4d1291b81d53795f1bbc10b056b9b5bd5f85caafcb00b52"
     },
     {
       "path": "extension/avatar-filter.js",
-      "sha256": "d82c3497436ace4af892717fb9aee88c2187873f12c848874fb2e68f021d19c0"
+      "sha256": "a416ad40c232b32dbc4cd9173b851c35cc3c083fc72b2e6ae0fef46b39879227"
     },
     {
       "path": "extension/background.js",
-      "sha256": "92c1874a0c2b63a2c772f0faf12a44d432bf8cb60bffdb7b29a82ba6c255eac0"
+      "sha256": "8b7c632e07cd17f6d74e2903eb54a670cae848aaea42a1dd5edc36c768dca5f5"
     },
     {
       "path": "extension/browse-controller.js",
-      "sha256": "1fd0f9fb9cafab8773c20edf1f6339dbf7aca9aba1ccbe6325a438118b39e6ca"
+      "sha256": "6b8be19f8b8ba2c36d280b6cb77f412ac87922b73e518b6d1a00da4e78434880"
     },
     {
       "path": "extension/manifest.json",
-      "sha256": "d4282378260d9e1c53b0e056351e66377609d58a8c6452109f4b1be6247586ba"
+      "sha256": "63f9f8bb3bff505c559118cc348b513cb04bb5d57a9024de7fda419644d50c58"
     },
     {
       "path": "extension/page.js",
-      "sha256": "60701243e12da2a5ec88ab7103ac6b7cbdf11aea5ed5a3c9bcc54dfbbce8ac15"
+      "sha256": "776bee3461f548268710a46e961827a07ebe0b4e33c9bee6d567a128f4c54928"
     }
   ]
 }

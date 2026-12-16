@@ -360,7 +360,7 @@ function isRelevant(info, type) {
   if (!info.online) return false;
   const status = info.state?.status;
   switch (type) {
-    case 'retry': return status==='error' && info.state.canRetry && !info.browseOnly && info.clientVersion==='1.6.13';
+    case 'retry': return status==='error' && info.state.canRetry && !info.browseOnly && info.clientVersion==='1.6.14';
     case 'start': return ['idle', 'done', 'error'].includes(status);
     case 'pause': return ['running', 'cooldown'].includes(status);
     case 'resume': return status === 'paused';
@@ -514,7 +514,7 @@ function updateCard({ info, nodes }, [activity, activityLabel]) {
     ? `地区排除 ${count(state.regionSkipped)} · 头像屏蔽 ${count(state.avatarSkipped)}${state.avatarDiag ? ' · ' + state.avatarDiag : ''} · 历史重复 ${count(state.duplicates)} · 无更新时间 ${count(state.missingUpdate)} · 日期读取失败 ${count(state.readFailed)}` : '';
   const reviewAge = review && state.attentionAt
     ? '待审核 ' + Math.max(0, Math.floor((Date.now() - state.attentionAt) / 60000)) + ' 分钟' : '';
-  const version = online ? (info.clientVersion ? '扩展 ' + info.clientVersion + (info.clientVersion==='1.6.13'?'':' · ⚠️ 扩展需重载/更新：请先在中控检查更新，再到 chrome://extensions 点重载（目标 1.6.13）') : '⚠️ 扩展版本未知，请到 chrome://extensions 重新加载连接器') : '';
+  const version = online ? (info.clientVersion ? '扩展 ' + info.clientVersion + (info.clientVersion==='1.6.14'?'':' · ⚠️ 扩展需重载/更新：请先在中控检查更新，再到 chrome://extensions 点重载（目标 1.6.14）') : '⚠️ 扩展版本未知，请到 chrome://extensions 重新加载连接器') : '';
   nodes.message.textContent = [info.news?.enabled&&newsText(info.news),version, info.browseOnly && online && !info.capabilities?.includes('browseOnly') ? '当前扩展未支持仅浏览，请更新并重新加载' : message, scanStats, reviewAge].filter(Boolean).join(' · ');
   const log = nodes.element.querySelector('.region-log');
   const entries = state?.regionLog || [];
@@ -863,7 +863,7 @@ function createCards() {
     for (const button of buttons) {
       button.addEventListener('click', () => { void slotAction(slot, button.dataset.action); });
     }
-    // Window note (v1.6.29: moved out of MY onto the card): pencil or the
+    // Window note (v1.6.28: moved out of MY onto the card): pencil or the
     // note label opens an inline input; Enter/blur saves to the server
     // (empty clears back to default), Esc cancels.
     const noteLabel = element.querySelector('.window-note');
@@ -1484,7 +1484,7 @@ try{savedBrightness=clampBrightness(localStorage.getItem('dashboardBrightness'))
 applyBrightness(savedBrightness,false);
 brightnessControl.addEventListener('input',()=>applyBrightness(brightnessControl.value));
 brightnessValue.addEventListener('dblclick',()=>applyBrightness(100));
-// Font size (v1.6.27 in MY; moved to the top bar in v1.6.29): 90-130%,
+// Font size (v1.6.27 in MY; moved to the top bar in v1.6.28): 90-130%,
 // whole-console zoom, persisted (same localStorage key as before);
 // double-click the percentage to restore 100%.
 const fontControl = $('#font-size');
