@@ -10,7 +10,7 @@
 // model warm-up/self-test on search start, and a reason code on every reply.
 import * as faceapi from './face-api.esm.js';
 import { tinyFaceDetectorWeights, ageGenderWeights } from './avatar-weights.js';
-import { AVATAR_MALE_PROBABILITY, AVATAR_PROFILE_MALE_PROBABILITY, avatarCropRects, decideAvatarPasses } from './avatar-filter.js';
+import { AVATAR_MALE_PROBABILITY, AVATAR_PROFILE_MALE_PROBABILITY, avatarCropRects, decideAvatarPasses, dedupeDetections } from './avatar-filter.js';
 
 let modelsReady = null;
 let backend = '';
@@ -44,7 +44,7 @@ function loadModels() {
   return modelsReady;
 }
 
-async function detectOn(bitmap, rect) {
+async function detectOn(bitmap, rect, inputSize = 224, scoreThreshold = 0.35) {
   // Enlarge small crops so tiny faces get enough pixels, but keep the
   // detector input at 224: 416 both misses faces and is ~3x slower on CPU.
   const scale = Math.max(1, 416 / Math.max(rect.width, rect.height));
@@ -55,16 +55,27 @@ async function detectOn(bitmap, rect) {
     0, 0, canvas.width, canvas.height);
   // scoreThreshold 0.35 (v1.6.29): a real side-face avatar scored 0.48 on
   // the original and was missed at 0.5; 0.35 caught it (male 95%) while a
-  // female sample stayed female 98%. 0.25 produced duplicate faces.
+  // female sample stayed female 98%. 0.25 produced duplicate faces, so the
+  // 0.25 last-resort pass (v1.6.32) merges overlapping boxes first.
   const detections = await faceapi
-    .detectAllFaces(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.35 }))
+    .detectAllFaces(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize, scoreThreshold }))
     .withAgeAndGender();
-  return detections.map(item => ({
+  return dedupeDetections(detections.map(item => ({
     gender: item.gender,
     genderProbability: item.genderProbability,
-    age: item.age
-  }));
+    age: item.age,
+    score: item.detection.score,
+    box: {
+      x: item.detection.box.x, y: item.detection.box.y,
+      width: item.detection.box.width, height: item.detection.box.height
+    }
+  }))).map(({ gender, genderProbability, age }) => ({ gender, genderProbability, age }));
 }
+
+// Per-image pass budget (v1.6.32): blank/wrong images must not burn the
+// whole gate trying every crop; stop starting new passes after this long
+// and decide on what ran. A found face still decides at once.
+const RECOGNISE_BUDGET_MS = 6500;
 
 async function recognise(dataUrl, threshold) {
   await loadModels();
@@ -74,14 +85,31 @@ async function recognise(dataUrl, threshold) {
     // Original first; enlarged centre/top crops only while no face is found
     // (small faces in full-body avatars). A single found face decides at
     // once — running all passes unconditionally was the timeout trap.
-    const rects = [{ x: 0, y: 0, width: bitmap.width, height: bitmap.height },
-      ...avatarCropRects(bitmap.width, bitmap.height)];
+    const started = Date.now();
+    const whole = { x: 0, y: 0, width: bitmap.width, height: bitmap.height };
+    const rects = [whole, ...avatarCropRects(bitmap.width, bitmap.height)];
     const passes = [];
     for (const rect of rects) {
+      if (passes.length && Date.now() - started > RECOGNISE_BUDGET_MS) break;
       passes.push(await detectOn(bitmap, rect));
       if (passes[passes.length - 1].length > 0) break;
     }
-    return passes;
+    // Last resort (v1.6.32): still no face — one lower-threshold pass on the
+    // original and one larger-input pass, budget permitting. A clear
+    // half-body male leaked at 0.35 in every crop on the real machine while
+    // the same avatar crop scores male 92% locally, so the fetched image
+    // was smaller/worse than the displayed one; squeeze it harder before
+    // passing. Duplicate boxes are merged in detectOn.
+    if (!passes.some(detections => detections.length > 0)) {
+      if (Date.now() - started <= RECOGNISE_BUDGET_MS) {
+        passes.push(await detectOn(bitmap, whole, 224, 0.25));
+      }
+      if (!passes.some(detections => detections.length > 0) &&
+          Date.now() - started <= RECOGNISE_BUDGET_MS) {
+        passes.push(await detectOn(bitmap, whole, 320, 0.3));
+      }
+    }
+    return { passes, width: bitmap.width, height: bitmap.height };
   } finally {
     bitmap.close();
   }
@@ -128,10 +156,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const threshold = message.profile ? AVATAR_PROFILE_MALE_PROBABILITY : AVATAR_MALE_PROBABILITY;
   const started = Date.now();
   schedule(() => recognise(message.dataUrl, threshold))
-    .then(passes => {
+    .then(({ passes, width, height }) => {
       const decision = decideAvatarPasses(passes, threshold);
       const face = passes.find(detections => detections.length === 1)?.[0] || null;
-      sendResponse({ ok: true, passes, face, backend, ms: Date.now() - started, ...decision });
+      sendResponse({ ok: true, passes, face, backend, width, height, ms: Date.now() - started, ...decision });
     })
     .catch(error => sendResponse({ ok: false, blocked: false, reason: 'model-error', backend, error: String(error?.message || error) }));
   return true;

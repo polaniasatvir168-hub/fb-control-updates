@@ -38,27 +38,42 @@ export function searchPage(action, requestedUrl) {
       return url.href;
     } catch { return ''; }
   }
-  function avatarSrcsetUrl(srcset) {
-    let best = '', bestWidth = -1;
+  function avatarSrcsetEntries(srcset) {
+    const entries = [];
     for (const entry of String(srcset || '').split(',')) {
       const [raw, descriptor] = entry.trim().split(/\s+/);
       const width = descriptor?.endsWith('w') ? parseFloat(descriptor)
         : descriptor?.endsWith('x') ? parseFloat(descriptor) * 100 : 0;
       const url = avatarImageUrl(raw);
-      if (url && width >= bestWidth) { best = url; bestWidth = width; }
+      if (url) entries.push({ url, width });
     }
-    return best;
+    return entries.sort((a, b) => b.width - a.width);
+  }
+  function avatarSrcsetUrl(srcset) {
+    return avatarSrcsetEntries(srcset)[0]?.url || '';
+  }
+  // Declared size in a CDN URL (…_s50x50): a tiny variant is unrecognisable
+  // (v1.6.32), so rank larger declared sizes first and penalise <=72px.
+  function avatarUrlSizeScore(url) {
+    const match = String(url || '').match(/[_/][sp](\d{2,4})x(\d{2,4})(?=[_&./]|$)/i);
+    if (!match) return 0;
+    const size = Math.min(Number(match[1]), Number(match[2]));
+    return size <= 72 ? -40 : size >= 320 ? 25 : size >= 160 ? 12 : 0;
   }
   function avatarUrlsFrom(scope) {
     if (!scope) return [];
     const found = [];
-    const push = (raw, score) => { const url = avatarImageUrl(raw); if (url) found.push({ url, score }); };
+    const push = (raw, score) => { const url = avatarImageUrl(raw); if (url) found.push({ url, score: score + avatarUrlSizeScore(url) }); };
     const elements = [scope, ...scope.querySelectorAll('img, svg image, image, [role="img"], div, span, i')];
     for (const element of elements) {
       const tag = element.tagName?.toLowerCase();
       if (tag === 'img') {
         push(element.currentSrc, 60);
-        push(avatarSrcsetUrl(element.getAttribute('srcset')), 70);
+        // Every srcset entry (v1.6.32), largest first: the single best entry
+        // can still be a small variant while a larger one sits in the list.
+        for (const entry of avatarSrcsetEntries(element.getAttribute('srcset'))) {
+          push(entry.url, 70 + Math.min(20, entry.width / 36));
+        }
         push(element.getAttribute('src'), 50);
         for (const attr of ['data-src', 'data-original', 'data-lazy-src', 'data-url']) {
           push(element.getAttribute(attr), 40);
@@ -80,7 +95,7 @@ export function searchPage(action, requestedUrl) {
     found.sort((a, b) => b.score - a.score);
     const urls = [];
     for (const item of found) if (!urls.includes(item.url)) urls.push(item.url);
-    return urls.slice(0, 3);
+    return urls.slice(0, 5);
   }
   function avatarUrlFrom(scope) {
     return avatarUrlsFrom(scope)[0] || '';
@@ -209,7 +224,7 @@ export function searchPage(action, requestedUrl) {
             if (urls.length) break;
           }
         }
-        return { avatar: urls[0] || '', avatars: urls.slice(0, 3) };
+        return { avatar: urls[0] || '', avatars: urls.slice(0, 4) };
       })()
     })),
     position: scrolling.scrollTop,
@@ -304,10 +319,36 @@ export async function profilePage(action, input = {}) {
   // Names often carry a bracketed nickname on one page but not the other
   // (v1.6.29 real-machine miss: 姓名未核对通过 blocked the whole review).
   // Compare bracket-stripped, space/punctuation-free, case-folded forms.
+  // Common traditional->simplified characters in names (v1.6.32): search
+  // results and the profile heading can render the same name in different
+  // scripts, which exact comparison read as a different person.
+  const tradToSimp = { '張': '张', '劉': '刘', '陳': '陈', '楊': '杨', '黃': '黄', '吳': '吴', '鄭': '郑',
+    '謝': '谢', '韓': '韩', '馮': '冯', '鄧': '邓', '許': '许', '呂': '吕', '蘇': '苏', '盧': '卢', '蔣': '蒋',
+    '賈': '贾', '葉': '叶', '閻': '阎', '餘': '余', '鍾': '钟', '譚': '谭', '鄒': '邹', '陸': '陆', '顧': '顾',
+    '龍': '龙', '萬': '万', '錢': '钱', '湯': '汤', '賀': '贺', '賴': '赖', '龔': '龚', '傑': '杰', '偉': '伟',
+    '強': '强', '軍': '军', '豔': '艳', '濤': '涛', '華': '华', '靜': '静', '麗': '丽', '國': '国', '慶': '庆',
+    '榮': '荣', '興': '兴', '發': '发', '達': '达', '進': '进', '遠': '远', '運': '运', '連': '连', '選': '选',
+    '鄉': '乡', '雲': '云', '靈': '灵', '鳳': '凤', '飛': '飞', '馬': '马', '駿': '骏', '騰': '腾', '歡': '欢',
+    '樂': '乐', '悅': '悦', '愛': '爱', '寶': '宝', '貝': '贝', '瑩': '莹', '瑤': '瑶', '嫻': '娴', '嬌': '娇',
+    '剛': '刚', '範': '范' };
   function normalizeName(value) {
     return clean(value).normalize('NFKC').toLowerCase()
       .replace(/[\(\uff08\[\u3010][^\)\uff09\]\u3011]*[\)\uff09\]\u3011]/g, ' ')
-      .replace(/[\s\u00b7\u30fb.,'\u2019\u2018"\u201c\u201d\-\u2013\u2014_]+/g, '');
+      // Alt-text / aria-label forms: 「张三的头像」, "Zhang San's profile picture".
+      .replace(/(?:的(?:头像|頭像|个人主页|個人主頁|主页|主頁)|['\u2019]s (?:profile picture|profile|photo)|profile picture)\s*$/i, '')
+      .replace(/[\s\u00b7\u30fb.,'\u2019\u2018"\u201c\u201d\-\u2013\u2014_]+/g, '')
+      .replace(/./g, char => tradToSimp[char] || char);
+  }
+  // Name from every source the page offers (v1.6.32): h1 can lag or render
+  // in a shape the heading selector misses, while document.title and
+  // og:title already carry the profile name.
+  function pageNameSources() {
+    const sources = [];
+    const og = document.querySelector('meta[property="og:title"]')?.content || '';
+    if (og) sources.push(clean(og));
+    const title = clean(document.title).replace(/\s*[|·\-–—]\s*Facebook\s*$/i, '');
+    if (title && !/^facebook$/i.test(title)) sources.push(title);
+    return sources;
   }
   function nameMatches(text, names) {
     const actual = normalizeName(text);
@@ -323,17 +364,44 @@ export async function profilePage(action, input = {}) {
     const names = [input.name, input.resultName].filter(Boolean);
     // The caller already verified this is the expected profile by URL /
     // canonical link; a name-format difference must not block review then.
+    // v1.6.32: document.title / og:title matching the candidate also counts
+    // as verified — the h1 alone kept failing on the real machine while the
+    // page plainly showed the right person.
     const urlVerified = Boolean(input.url) && expectedPage();
+    const titleVerified = names.length > 0 &&
+      pageNameSources().some(source => nameMatches(source, names));
+    const verified = urlVerified || titleVerified;
     const matchesHeading = element => visible(element) &&
       !element.closest('[role="dialog"], [role="feed"], [role="article"], nav') &&
-      (!names.length || urlVerified || nameMatches(element.innerText, names));
-    let heading = [...profileRoot.querySelectorAll(headingSelector)].find(matchesHeading);
-    if (!heading && allowAlternateHeading && names.length) {
+      (!names.length || verified || nameMatches(element.innerText, names));
+    let heading = [...profileRoot.querySelectorAll(headingSelector)].find(matchesHeading) ||
+      [...document.querySelectorAll(headingSelector)].find(matchesHeading);
+    if (!heading && allowAlternateHeading) {
       heading = [...profileRoot.querySelectorAll('h2, [role="heading"], span[dir="auto"]')]
-        .filter(matchesHeading)
+        .filter(element => matchesHeading(element) &&
+          parseFloat(getComputedStyle(element).fontSize) >= 20)
         .sort((a, b) => parseFloat(getComputedStyle(b).fontSize) - parseFloat(getComputedStyle(a).fontSize))[0];
     }
-    if (!heading) return { error: '当前资料页姓名未核对通过。' };
+    if (!heading) {
+      // No usable heading (v1.6.32): on a verified profile, anchor on the
+      // header add/sent button itself instead of declaring the name
+      // unverified — that error masked the real screening result and left
+      // clear adult males sitting in manual review.
+      if (!verified) return { error: '当前资料页姓名未核对通过。' };
+      const headerButtons = [...profileRoot.querySelectorAll(buttonSelector)].filter(button => {
+        if (!visible(button) || button.closest('[role="dialog"], [role="feed"], [role="article"], nav, [aria-disabled="true"], [disabled]')) return false;
+        const bounds = button.getBoundingClientRect();
+        return bounds.top >= -200 && bounds.top <= 1100 &&
+          [...labels(button), clean(button.getAttribute('title'))]
+            .some(label => addLabel.test(label) || sentLabel.test(label));
+      });
+      if (headerButtons.some(button => [...labels(button), clean(button.getAttribute('title'))]
+          .some(label => sentLabel.test(label)))) return { sent: true };
+      const targets = headerButtons.filter(button => labels(button).some(label => addLabel.test(label)));
+      if (targets.length === 1) return { button: targets[0], scope: profileRoot };
+      if (targets.length > 1) return { error: '检测到多个添加按钮，请在 Facebook 内手动核对。' };
+      return {};
+    }
     const header = heading.getBoundingClientRect();
     for (let scope = heading.parentElement; scope && scope !== profileRoot && scope !== document.body; scope = scope.parentElement) {
       const buttons = [...scope.querySelectorAll(buttonSelector)].filter(button => {
@@ -468,27 +536,42 @@ export async function profilePage(action, input = {}) {
       return url.href;
     } catch { return ''; }
   }
-  function avatarSrcsetUrl(srcset) {
-    let best = '', bestWidth = -1;
+  function avatarSrcsetEntries(srcset) {
+    const entries = [];
     for (const entry of String(srcset || '').split(',')) {
       const [raw, descriptor] = entry.trim().split(/\s+/);
       const width = descriptor?.endsWith('w') ? parseFloat(descriptor)
         : descriptor?.endsWith('x') ? parseFloat(descriptor) * 100 : 0;
       const url = avatarImageUrl(raw);
-      if (url && width >= bestWidth) { best = url; bestWidth = width; }
+      if (url) entries.push({ url, width });
     }
-    return best;
+    return entries.sort((a, b) => b.width - a.width);
+  }
+  function avatarSrcsetUrl(srcset) {
+    return avatarSrcsetEntries(srcset)[0]?.url || '';
+  }
+  // Declared size in a CDN URL (…_s50x50): a tiny variant is unrecognisable
+  // (v1.6.32), so rank larger declared sizes first and penalise <=72px.
+  function avatarUrlSizeScore(url) {
+    const match = String(url || '').match(/[_/][sp](\d{2,4})x(\d{2,4})(?=[_&./]|$)/i);
+    if (!match) return 0;
+    const size = Math.min(Number(match[1]), Number(match[2]));
+    return size <= 72 ? -40 : size >= 320 ? 25 : size >= 160 ? 12 : 0;
   }
   function avatarUrlsFrom(scope) {
     if (!scope) return [];
     const found = [];
-    const push = (raw, score) => { const url = avatarImageUrl(raw); if (url) found.push({ url, score }); };
+    const push = (raw, score) => { const url = avatarImageUrl(raw); if (url) found.push({ url, score: score + avatarUrlSizeScore(url) }); };
     const elements = [scope, ...scope.querySelectorAll('img, svg image, image, [role="img"], div, span, i')];
     for (const element of elements) {
       const tag = element.tagName?.toLowerCase();
       if (tag === 'img') {
         push(element.currentSrc, 60);
-        push(avatarSrcsetUrl(element.getAttribute('srcset')), 70);
+        // Every srcset entry (v1.6.32), largest first: the single best entry
+        // can still be a small variant while a larger one sits in the list.
+        for (const entry of avatarSrcsetEntries(element.getAttribute('srcset'))) {
+          push(entry.url, 70 + Math.min(20, entry.width / 36));
+        }
         push(element.getAttribute('src'), 50);
         for (const attr of ['data-src', 'data-original', 'data-lazy-src', 'data-url']) {
           push(element.getAttribute(attr), 40);
@@ -510,7 +593,7 @@ export async function profilePage(action, input = {}) {
     found.sort((a, b) => b.score - a.score);
     const urls = [];
     for (const item of found) if (!urls.includes(item.url)) urls.push(item.url);
-    return urls.slice(0, 3);
+    return urls.slice(0, 5);
   }
   function avatarUrlFrom(scope) {
     return avatarUrlsFrom(scope)[0] || '';
@@ -561,7 +644,7 @@ export async function profilePage(action, input = {}) {
         document.querySelector(selector)?.href);
       if (found && !urls.includes(found)) urls.push(found);
     }
-    return urls.slice(0, 3);
+    return urls.slice(0, 5);
   }
   function profileAvatar() {
     return profileAvatars()[0] || '';
@@ -639,15 +722,48 @@ export async function profilePage(action, input = {}) {
     return { cover, photos: photos.slice(0, 4) };
   }
 
+  // "更换了头像" post images (v1.6.32): a profile with no cover and no
+  // photos grid still shows its own avatar full-size in that post — often
+  // larger/clearer than the header crop. Only avatar-change posts count;
+  // ordinary post photos may show other people and stay excluded.
+  function profilePostPhotos() {
+    const changed = /(?:更换了头像|更新了头像|更換了頭像|更新了頭像|更换了个人资料照片|updated (?:his|her|their) profile picture|changed (?:his|her|their) profile picture|Profilbild (?:aktualisiert|geändert))/i;
+    const urls = [];
+    for (const article of root.querySelectorAll('[role="article"], article')) {
+      if (!changed.test(article.innerText || '')) continue;
+      for (const element of article.querySelectorAll('img, svg, [role="img"]')) {
+        const bounds = element.getBoundingClientRect();
+        if (bounds.width < 120 || bounds.height < 120) continue; // header thumb, not the post image
+        if (bounds.width > bounds.height * 2.2) continue;
+        for (const url of avatarUrlsFrom(element)) {
+          if (!urls.includes(url)) urls.push(url);
+        }
+      }
+      if (urls.length >= 3) break;
+    }
+    return urls.slice(0, 3);
+  }
+
   if (action === 'identify') {
-    // The header/avatar may still be rendering; retry briefly before giving up.
+    // The header/avatar/details may still be rendering (v1.6.32): a single
+    // early read returned one wrong/small image, no gender and no extras,
+    // and the gate passed a clear adult male. Wait until the heading and
+    // at least one avatar candidate exist, up to ~4s, then take the best
+    // read; the caller re-runs this gate once more before manual review.
     let avatars = profileAvatars();
-    for (let attempt = 0; !avatars.length && attempt < 3; attempt += 1) {
+    let gender = profileGender();
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const headingReady = headings.some(element => visible(element)) ||
+        pageNameSources().length > 0;
+      if (avatars.length && headingReady && attempt >= 1) break;
+      if (avatars.length && gender) break;
       await new Promise(resolve => setTimeout(resolve, 500));
       avatars = profileAvatars();
+      gender = profileGender();
     }
     const extra = profileExtraPhotos();
-    return { name, canonical: document.querySelector('link[rel="canonical"]')?.href || '', url: location.href, avatar: avatars[0] || '', avatars, gender: profileGender(), cover: extra.cover, photos: extra.photos, ...profileLocations() };
+    const displayName = name || pageNameSources()[0] || '';
+    return { name: displayName, canonical: document.querySelector('link[rel="canonical"]')?.href || '', url: location.href, avatar: avatars[0] || '', avatars, gender, cover: extra.cover, photos: extra.photos, postPhotos: profilePostPhotos(), ...profileLocations() };
   }
 
   if (action === 'clearBar') {

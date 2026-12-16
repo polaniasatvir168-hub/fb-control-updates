@@ -52,8 +52,69 @@ export function avatarCropRects(width, height) {
     { x: 0, y: 0, width, height: Math.round(height * 0.55) },
     // Top-centre 70%: small faces in full-body avatars sit upper-centre
     // (v1.6.29, after a full-body male leaked past centre/top crops).
-    { x: Math.round(width * 0.15), y: 0, width: Math.round(width * 0.7), height: Math.round(height * 0.7) }
+    { x: Math.round(width * 0.15), y: 0, width: Math.round(width * 0.7), height: Math.round(height * 0.7) },
+    // Upper-centre 60% / 50% (v1.6.32): half-body avatars put a small face
+    // in the upper middle; tighter square crops give it more detector pixels
+    // without the aspect squash of the wide top-55% strip.
+    { x: Math.round(width * 0.2), y: 0, width: Math.round(width * 0.6), height: Math.round(height * 0.6) },
+    { x: Math.round(width * 0.25), y: 0, width: Math.round(width * 0.5), height: Math.round(height * 0.5) }
   ];
+}
+
+// Merge duplicate detections of the same face (v1.6.32): at the lower
+// last-resort score threshold the tiny detector can report one face twice,
+// which decideAvatarPasses would read as a group photo and veto the block.
+// Boxes overlapping by IoU >= 0.3 keep only the higher score.
+export function dedupeDetections(detections) {
+  const list = (Array.isArray(detections) ? detections : [])
+    .filter(item => item && item.box)
+    .sort((a, b) => (b.score || 0) - (a.score || 0));
+  const kept = [];
+  for (const item of list) {
+    const duplicate = kept.some(other => {
+      const x = Math.max(0, Math.min(item.box.x + item.box.width, other.box.x + other.box.width) -
+        Math.max(item.box.x, other.box.x));
+      const y = Math.max(0, Math.min(item.box.y + item.box.height, other.box.y + other.box.height) -
+        Math.max(item.box.y, other.box.y));
+      const intersection = x * y;
+      const union = item.box.width * item.box.height +
+        other.box.width * other.box.height - intersection;
+      return union > 0 && intersection / union >= 0.3;
+    });
+    if (!duplicate) kept.push(item);
+  }
+  return kept;
+}
+
+// Declared pixel size in a Facebook CDN avatar URL (…_s320x320, p50x50,
+// dst-jpg_s168x168…), or 0 when the URL carries no size. A <=50px variant
+// is unrecognisable no matter the crops (v1.6.32 model test: the leaked
+// avatar at 50px found no face in any pass, at 160px+ male 93%+), so a
+// small declared size must trigger a larger-variant attempt.
+export function avatarUrlSize(url) {
+  const match = String(url || '').match(/[_/][sp](\d{2,4})x(\d{2,4})(?=[_&./]|$)/i);
+  return match ? Math.min(Number(match[1]), Number(match[2])) : 0;
+}
+
+// Larger variants of a small Facebook CDN avatar URL (v1.6.32). The size
+// token is rewritten to 720px; if the CDN signature rejects the rewrite the
+// fetch simply fails and the original URL is tried next, so this can only
+// add candidates, never lose the original. Small originals try the large
+// variant first (the small one is known-unrecognisable); unknown/large
+// sizes keep the original first.
+export function largerAvatarVariants(url) {
+  const original = String(url || '');
+  if (!/^https?:\/\//.test(original)) return [];
+  const size = avatarUrlSize(original);
+  const variants = [];
+  if (size && size < 720) {
+    variants.push(original.replace(/([_/][sp])\d{2,4}x\d{2,4}(?=[_&./]|$)/i, '$1720x720'));
+    if (size < 320) {
+      variants.push(original.replace(/([_/][sp])\d{2,4}x\d{2,4}(?=[_&./]|$)/i, '$1320x320'));
+    }
+  }
+  const ordered = size && size < 160 ? [...variants, original] : [original, ...variants];
+  return [...new Set(ordered)];
 }
 
 // v1.6.20 diagnostics: every check yields a reason code; the console card
@@ -119,10 +180,11 @@ export function avatarDiagnostic(result) {
     case 'multiple-faces': return `头像识别：多人脸（合影），放行${source}`;
     case 'gender-male': return `资料性别：男性，已屏蔽${result.note ? `（${result.note}）` : ''}`;
     case 'gender-female': return '资料性别：女性，放行';
-    case 'multi-male': return `多图识别：${result.checked || 0}张中${result.maleVotes || 0}张成年男性，已屏蔽`;
-    case 'multi-female': return '多图识别：女性，放行';
-    case 'multi-pass': return `多图识别：未达屏蔽线（男性票${result.maleVotes || 0}），放行`;
-    case 'multi-timeout': return '多图识别超时，放行';
+    case 'multi-male': return `多图识别：${result.checked || 0}张中${result.maleVotes || 0}张成年男性，已屏蔽${result.detail ? `（${result.detail}）` : ''}`;
+    case 'multi-female': return `多图识别：女性，放行${result.detail ? `（${result.detail}）` : ''}`;
+    case 'multi-pass': return `多图识别：未达屏蔽线（男性票${result.maleVotes || 0}），放行${result.detail ? `（${result.detail}）` : ''}`;
+    case 'multi-timeout': return `多图识别超时，放行${result.detail ? `（${result.detail}）` : ''}`;
+    case 'gate-pass': return `头像/多图识别未达屏蔽线，放行（${result.detail || '无可用图片'}）`;
     case 'fetch-failed': return '头像识别失败：取图失败（放行）';
     case 'timeout': return '头像识别失败：识别超时（放行）';
     case 'no-avatar': return '头像识别失败：没取到头像地址（放行）';

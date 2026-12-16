@@ -7,7 +7,7 @@ import { facebookUrl, parseUpdateDays, peopleSearch, profileKey } from './profil
 import { capturePostingNavigation, drivePosting, restoreFrozenSearch } from './posting-controller.js';
 import { driveBrowse } from './browse-controller.js';
 import { currentWorkTab } from './work-tab.js';
-import { avatarCacheable, avatarDiagnostic, decideMultiImage } from './avatar-filter.js';
+import { avatarCacheable, avatarDiagnostic, decideMultiImage, largerAvatarVariants } from './avatar-filter.js';
 
 const base = 'http://127.0.0.1:8765';
 const prefix = 'fb-control-window:';
@@ -578,9 +578,10 @@ async function avatarCheck(binding, candidate, profile = false) {
     if (!dataUrl) {
       result = { blocked: false, reason: 'fetch-failed' };
     } else {
-      // Cold start (models not warmed) gets 20s; warm checks 8s — CPU
-      // inference is ~1s/pass and crop passes only run on no-face.
-      const timeout = avatarReady ? 8000 : 20000;
+      // Cold start (models not warmed) gets 20s; warm checks 10s — CPU
+      // inference is ~1s/pass, crop passes only run on no-face, and the
+      // recogniser itself stops starting passes after 6.5s (v1.6.32).
+      const timeout = avatarReady ? 10000 : 20000;
       const reply = await Promise.race([
         avatarMessage({ type: 'avatarCheck', profile, dataUrl }),
         new Promise(resolve => setTimeout(() => resolve(null), timeout))
@@ -605,19 +606,40 @@ async function avatarCheck(binding, candidate, profile = false) {
 // back 未检测到脸）, so a no-face/wrong-image verdict on candidate 1 must not
 // end the check. Any candidate over the threshold blocks; the diagnostic
 // names the source that decided.
-async function avatarCheckCandidates(binding, urls, profile = false, label = '头像') {
-  const list = [...new Set((urls || []).filter(url => typeof url === 'string' && /^https?:\/\//.test(url)))].slice(0, 4);
+async function avatarCheckCandidates(binding, urls, profile = false, label = '头像', deadlineAt = 0) {
+  // Expand each candidate with larger CDN size variants (v1.6.32): the one
+  // URL the page offered can be a <=50px variant that no crop can recognise,
+  // while the same photo at 320/720px is a clear adult male. A rejected
+  // variant just fetch-fails and the next candidate runs.
+  const expanded = [];
+  for (const url of urls || []) {
+    if (typeof url !== 'string' || !/^https?:\/\//.test(url)) continue;
+    for (const variant of largerAvatarVariants(url)) {
+      if (!expanded.includes(variant)) expanded.push(variant);
+    }
+  }
+  const list = expanded.slice(0, 6);
   if (!list.length) {
-    return { blocked: false, reason: profile ? 'no-avatar-profile' : 'no-avatar-search', source: label };
+    return { blocked: false, reason: profile ? 'no-avatar-profile' : 'no-avatar-search', source: label, tried: 0 };
   }
   const rank = { 'adult-male': 6, 'not-male': 5, 'low-probability': 4, 'under-age': 4,
     'multiple-faces': 3, 'no-face': 2, 'fetch-failed': 1, 'timeout': 1, 'model-error': 1 };
+  const reasonText = { 'no-face': '未检测到脸', 'multiple-faces': '多人脸',
+    'fetch-failed': '取图失败', timeout: '超时', 'model-error': '模型错误',
+    'not-male': '女性', 'low-probability': '疑似男性未达线', 'under-age': '未成年' };
   let best = null;
+  const seen = [];
   for (let index = 0; index < list.length; index += 1) {
+    if (index > 0 && deadlineAt && now() > deadlineAt) break;
     const result = await avatarCheck(binding, list[index], profile);
     result.source = list.length > 1 ? `${label}第${index + 1}候选` : label;
+    result.tried = index + 1;
+    seen.push(reasonText[result.reason] || result.reason);
+    result.summary = `${label}${index + 1}张：${seen.join('/')}`;
     if (result.blocked) return result;
     if (!best || (rank[result.reason] || 0) > (rank[best.reason] || 0)) best = result;
+    best.tried = index + 1;
+    best.summary = result.summary;
   }
   return best;
 }
@@ -688,6 +710,8 @@ async function scan(binding) {
     task.manualBarShown = false;
     task.detailsRetries = 0;
     task.genderChecked = false;
+    task.profileRechecked = false;
+    task.unverifiedGateChecked = false;
     task.retriedOpen = false;
     task.nextRegionReviewAt = 0;
     task.reviewKey = crypto.randomUUID();
@@ -755,7 +779,7 @@ async function skipProfileLocation(binding, locations, allowHometown = false) {
 // picture catches adult males the small search thumbnail missed (full-body
 // avatars). Blocked = auto-skip exactly like the region skip: release the
 // claim, count it, return to search. Any failure passes to manual review.
-const PROFILE_CHECK_BUDGET_MS = 15000;
+const PROFILE_CHECK_BUDGET_MS = 20000;
 async function blockByProfileCheck(binding, page, diag, statusText) {
   const { task, state } = binding.data;
   state.avatarDiag = diag;
@@ -790,7 +814,7 @@ async function skipByGenderField(binding, gender, page) {
 // Profile gate before manual review (v1.6.20 avatar, v1.6.30 gender field
 // + multi-image): 1) stated gender decides at once (female passes without
 // any image work); 2) ranked avatar candidates + search thumbnail;
-// 3) cover + photos grid vote. Whole gate budget 15s; timeout passes with
+// 3) avatar-post/cover/photos vote. Whole gate budget 20s; timeout passes with
 // a diagnostic. Blocked = auto-skip exactly like the region skip.
 async function skipProfileAvatar(binding, page) {
   const { task, state } = binding.data;
@@ -801,35 +825,52 @@ async function skipProfileAvatar(binding, page) {
     return false; // stated female: pass, no image checks needed
   }
   const startedAt = now();
+  const deadlineAt = startedAt + PROFILE_CHECK_BUDGET_MS;
   const urls = [...(page?.avatars?.length ? page.avatars : [page?.avatar]),
     state.current.avatar, ...(state.current.avatars || [])];
-  const avatar = await avatarCheckCandidates(binding, urls, true, '主页头像');
-  state.avatarDiag = avatarDiagnostic(avatar);
+  const avatar = await avatarCheckCandidates(binding, urls, true, '主页头像', deadlineAt);
   if (avatar.blocked) {
+    state.avatarDiag = avatarDiagnostic(avatar);
     return blockByProfileCheck(binding, page, state.avatarDiag,
       `头像屏蔽：成年男性（主页）· ${page?.name || state.current.name || '当前用户'}`);
   }
-  // Multi-image: cover + up to 4 photos-grid images, skipping URLs already
-  // tried as avatar candidates.
+  // Multi-image pool (v1.6.32): avatar-change post images first (own avatar
+  // full-size — the leaked profile had no cover and no photos grid, so the
+  // old cover+grid pool was empty and voting never ran), then cover, then
+  // photos grid. URLs already tried as avatar candidates are skipped, but
+  // their larger variants are not: a small tried URL does not settle the
+  // same photo at 720px.
   const tried = new Set(urls.filter(Boolean));
-  const extras = [page?.cover, ...(page?.photos || [])]
-    .filter(url => typeof url === 'string' && /^https?:\/\//.test(url) && !tried.has(url))
-    .slice(0, 5);
-  if (!extras.length) return false;
+  const extraPool = [...(page?.postPhotos || []), page?.cover, ...(page?.photos || [])]
+    .filter(url => typeof url === 'string' && /^https?:\/\//.test(url) && !tried.has(url));
+  const extras = [];
+  for (const url of extraPool) {
+    for (const variant of largerAvatarVariants(url)) {
+      if (!tried.has(variant) && !extras.includes(variant)) extras.push(variant);
+    }
+  }
+  const detail = `无性别字段·${avatar.summary || '主页头像0张'}·多图${Math.min(extras.length, 6)}张`;
+  if (!extras.length) {
+    // Diagnostic must say every step ran dry (v1.6.32), not just 未检测到脸.
+    state.avatarDiag = avatarDiagnostic({ reason: 'gate-pass',
+      detail: `${detail}（无封面/照片墙/头像帖可用图）` });
+    return false;
+  }
   const results = [];
-  for (const url of extras) {
-    if (now() - startedAt > PROFILE_CHECK_BUDGET_MS) {
-      state.avatarDiag = avatarDiagnostic({ reason: 'multi-timeout' });
+  for (const url of extras.slice(0, 6)) {
+    if (now() > deadlineAt) {
+      state.avatarDiag = avatarDiagnostic({ reason: 'multi-timeout', detail });
       return false;
     }
     results.push(await avatarCheck(binding, url, true));
     const verdict = decideMultiImage(results);
     if (verdict.blocked) {
-      return blockByProfileCheck(binding, page, avatarDiagnostic(verdict),
+      return blockByProfileCheck(binding, page,
+        avatarDiagnostic({ ...verdict, detail }),
         `头像屏蔽：成年男性（多图）· ${page?.name || state.current.name || '当前用户'}`);
     }
   }
-  state.avatarDiag = avatarDiagnostic(decideMultiImage(results));
+  state.avatarDiag = avatarDiagnostic({ ...decideMultiImage(results), detail });
   return false;
 }
 
@@ -851,6 +892,14 @@ async function identifyProfile(binding) {
   const candidate = profileKey(state.current.url);
   const sameProfile = key && page && (key === candidate || canonical === candidate);
   if (!sameProfile) {
+    // Name/URL verification failing must not let an adult male through
+    // (v1.6.32): run the gender + image gate on whatever profile is open,
+    // once, before waiting/holding. A block auto-skips as usual; a pass
+    // changes nothing about the hold that follows.
+    if (page && !task.unverifiedGateChecked && task.config.avatarBlock !== false) {
+      task.unverifiedGateChecked = true;
+      if (await skipProfileAvatar(binding, page)) return;
+    }
     if (now() >= task.deadline) onHold(binding, '未能核对已打开的个人主页。请人工查看或跳过。');
     return;
   }
@@ -946,6 +995,22 @@ async function readDetails(binding) {
 async function finishCheck(binding) {
   const { data } = binding;
   const { task, state } = data;
+  // Second-chance gate before manual review (v1.6.32): the first identify
+  // can run while the profile is still rendering and read one wrong/small
+  // image with no gender and no extras — exactly how a clear adult male
+  // reached 人工审核 with 未检测到脸. By now the page is fully rendered, so
+  // re-identify and re-run the whole gate once; a block auto-skips instead
+  // of entering manual review. Runs before the claim is completed so the
+  // history outcome stays truthful.
+  if (task.finishOutcome === 'hit' && !task.profileRechecked &&
+      task.config.avatarBlock !== false) {
+    task.profileRechecked = true;
+    const page = await execute(binding, profilePage, 'identify').catch(() => null);
+    if (page && await skipProfileAvatar(binding, page)) {
+      if (!task.counted) { state.checked += 1; task.counted = true; }
+      return;
+    }
+  }
   if (task.claims.length) {
     await api(binding, 'complete', {
       url: state.current.url, aliases: task.claims,
@@ -1320,7 +1385,7 @@ async function refresh(binding) {
     if (binding.browseOnly && !data.post) {
       data.browseSince ||= now();
       try { await driveBrowse(binding, save); }
-      catch (error) { data.state.message = '仅浏览 v1.6.14 · ' + error.message; }
+      catch (error) { data.state.message = '仅浏览 v1.6.15 · ' + error.message; }
       await save(binding);
       return;
     }

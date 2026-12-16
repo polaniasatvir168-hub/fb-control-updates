@@ -19,12 +19,12 @@ const CRYPTO_IDS = ['bitcoin', 'ethereum', 'binancecoin', 'solana', 'ripple',
 const TTL = { fx: 30 * 60e3, crypto: 5 * 60e3, metals: 30 * 60e3, fuel: 30 * 60e3, news: 30 * 60e3, sunAir: 30 * 60e3 };
 
 async function fetchJson(fetchFn, url) {
-  const res = await fetchFn(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'FB-Control/1.6.31' } });
+  const res = await fetchFn(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'FB-Control/1.6.32' } });
   if (!res.ok) throw new Error('http ' + res.status);
   return res.json();
 }
 async function fetchText(fetchFn, url) {
-  const res = await fetchFn(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'FB-Control/1.6.31' } });
+  const res = await fetchFn(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'FB-Control/1.6.32' } });
   if (!res.ok) throw new Error('http ' + res.status);
   return res.text();
 }

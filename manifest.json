@@ -1,22 +1,46 @@
 {
-  "version": "1.6.31",
-  "notes": "搜索城市库去除台湾、福建城市（473→452），随机搜索不再抽到这些城市；扩展不变，不用重载",
+  "version": "1.6.32",
+  "notes": "修复成年男性漏到人工审核：头像大图变体+头像帖多图+姓名核对失败仍屏蔽+进人工前复检；扩展更新到1.6.15，更新后每窗口重载扩展",
   "files": [
     {
       "path": "server.js",
-      "sha256": "afeb9230a594b3e1d4ca11c8daa0831a2a7139a1262b9bda5be1cd551177e570"
+      "sha256": "66903b65294b3cab08eb516f762c38bd38c4eadfa4145db0510e959b64bd923d"
     },
     {
       "path": "tools.js",
-      "sha256": "ce71fc0cc461bb97c0ab8d25f3ad447e53451227393e5c415401900171275ebf"
+      "sha256": "c7460a148c7a8a83b9c14f62ee3ccebc81a0499870567b7b2ba1e64f708bd02c"
+    },
+    {
+      "path": "dashboard/app.js",
+      "sha256": "397891d45005c1e18687a9b707f15f7a710ce30364d414f129b038f947720823"
     },
     {
       "path": "dashboard/index.html",
-      "sha256": "79980c72d43ea5d5800d891fe8bb85d99106b69a512e5b673c0fdf1a2b2dcd0d"
+      "sha256": "a5674bc626efc517c60d45b9968e181c245101844afbab3a8f9bb4bbe65960b5"
     },
     {
-      "path": "dashboard/cities.json",
-      "sha256": "e0edf9fc55ae0b5fd1c51dcd4905f7da8306a3e5946c79f3652da59173d02ef8"
+      "path": "extension/avatar-filter.js",
+      "sha256": "d7c361a03ddde4f0bf3f6d7dbf837c2ec14942bd9a7d2defd79018cda1d72df3"
+    },
+    {
+      "path": "extension/avatar.js",
+      "sha256": "9573235558eaad97740bec78fdf3e6a6c2f40e4110e8e14fb074f657bbf9e97e"
+    },
+    {
+      "path": "extension/background.js",
+      "sha256": "c64cbcb4965108ad053b8169675af0ca097a91a55aea505f0e3d16251232741b"
+    },
+    {
+      "path": "extension/browse-controller.js",
+      "sha256": "3f993ce646a14e6f4a0a30333343cc84b31acaa03ae93a2d448531f4ecf9f277"
+    },
+    {
+      "path": "extension/manifest.json",
+      "sha256": "0d4069637d5ee728a678deacecce94225ce1ab44d308f8085506074b661bd137"
+    },
+    {
+      "path": "extension/page.js",
+      "sha256": "7d7dd253a54e720833ba72a9350cf68c6e1d994dd3c5ff52161c22af377f9ca9"
     }
   ]
 }
